@@ -10,12 +10,13 @@ index.html          Application (programme public + administration)
 lib/programme.js    Règles métier partagées navigateur / serveur
 api/index.js        API Vercel
 config.js           "/api" = production · "" = démonstration
+assets/             Logos FAP (même identité que la plateforme des résumés)
 docs/ARCHITECTURE.md
 ```
 
 ## Mise en ligne (même méthode que la plateforme des résumés)
 
-1. **GitHub** : créez un nouveau dépôt, par exemple `FAP-PROGRAMME`. Avec **Add file › Upload files**, glissez **le contenu** du dossier, y compris les dossiers `api`, `lib` et `docs`, puis faites un **Commit**.
+1. **GitHub** : créez un nouveau dépôt, par exemple `FAP-PROGRAMME`. Avec **Add file › Upload files**, glissez **le contenu** du dossier, y compris les dossiers `api`, `lib`, `assets` et `docs`, puis faites un **Commit**.
    Vérifiez que les dossiers s'appellent bien `api` et `lib`, en minuscules.
 2. **Vercel** : **Add New › Project**, choisissez le dépôt, Framework **Other**, puis **Deploy**.
 3. **Base de données** : projet › **Storage** › **Connect Database**. Choisissez la base **Upstash** déjà créée pour les résumés (ou créez-en une, offre gratuite), puis **Connect**.
@@ -41,3 +42,29 @@ Le programme public est accessible sans connexion à l'adresse du site. Le lien 
 - Un **mot de passe unique** protège l'administration. Le nom saisi à la connexion trace les modifications. Les comptes individuels et les 11 rôles arrivent en phase 4.
 - Les **e-mails**, les **attestations PDF** et l'**import des résumés** arrivent en phases 5 et 6.
 - Le **mode démonstration** (`config.js` vide) garde les données dans le navigateur uniquement.
+
+## Propositions des présidents de section (v4)
+
+- Lien public à envoyer aux présidents : `https://<votre-site>.vercel.app/#proposer`
+- Le président choisit le format (conférences, panel, atelier), saisit le titre, les modérateurs et les orateurs (ou panélistes / animateurs).
+- Administration › **Propositions** : liste, détail, repérage des intervenants déjà présents dans l'annuaire, puis **Importer dans le programme** (dans un créneau vide ou un nouveau créneau). Les fiches manquantes sont créées automatiquement et la session passe « En préparation ».
+- Interrupteur « Formulaire ouvert » et liste facultative des sections dans le même onglet.
+- Variable facultative `PROPOSAL_CODE` (Vercel › Settings › Environment Variables) : si elle est définie, le formulaire demande ce code d'accès.
+
+## Application mobile installable (v5)
+
+- `manifest.webmanifest`, `sw.js`, `assets/app/` (icônes) et `lib/qrcode.min.js` font de la plateforme une application installable (PWA) sur Android et iPhone, sans store.
+- Android : bannière « Installer » dans le programme public. iPhone : Safari › Partager › « Sur l'écran d'accueil » (un guide s'affiche).
+- Hors connexion : l'application s'ouvre et affiche le dernier programme téléchargé, avec un bandeau « Hors connexion ».
+- Administration › Configuration › **Application mobile** : QR code et affiche A6 (PNG, 300 dpi) à imprimer.
+- Après une grosse mise à jour, modifiez `VERSION` en haut de `sw.js` pour renouveler le cache des téléphones.
+
+## Import des résumés par référence (v6)
+
+- Dans le constructeur, une session de conférences propose **Importer depuis la plateforme des résumés** : saisissez une ou plusieurs références (`FAP10-0078`, `0078` ou `78`) puis **Importer**. Le titre, l'orateur (auteur présentateur) et la référence sont remplis ; l'orateur est retrouvé dans l'annuaire (même e-mail, ou même prénom + nom) ou créé.
+- Bouton **↧** à côté de chaque « Réf. résumé » : remplit cette seule ligne.
+- **Sessions proposées par le comité…** : liste les sessions enregistrées dans la plateforme des résumés (Évaluation › Sessions proposées) et les importe d'un clic (8 conférences au maximum par session).
+- Configuration, dans les deux projets Vercel :
+  - projet **programme** : `ABSTRACTS_URL` = adresse du site des résumés (sans `/api`) et `ABSTRACTS_LINK_KEY` = une longue chaîne au choix ;
+  - projet **résumés** : `ABSTRACTS_LINK_KEY` = **la même** chaîne.
+  - Redéployez les deux projets.

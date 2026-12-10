@@ -11,6 +11,8 @@
  *   KV_REST_API_URL / KV_REST_API_TOKEN  (ou UPSTASH_REDIS_REST_URL / _TOKEN) — ajoutées par Vercel › Storage
  *   PROPOSAL_CODE    code d'accès facultatif pour le formulaire des présidents de section
  *   DB_PREFIX        préfixe des clés (défaut : prog10). Permet de partager la base Upstash avec la plateforme des résumés.
+ *   ABSTRACTS_URL      adresse du site des résumés (ex. https://10fap-soumission.vercel.app) — import par référence
+ *   ABSTRACTS_LINK_KEY clé partagée, même valeur dans le projet des résumés
  */
 const crypto = require('crypto');
 const { Redis } = require('@upstash/redis');
@@ -75,6 +77,20 @@ async function rateLimit(ip, bucket, max, sec) {
   if (n > max) fail('Trop de tentatives. Patientez quelques minutes.');
 }
 
+
+/* Liaison avec la plateforme des résumés (appel de serveur à serveur, clé partagée) */
+async function abstractsCall(fn, ...args) {
+  const base = String(process.env.ABSTRACTS_URL || '').trim().replace(/\/+$/, '').replace(/\/api$/, '');
+  const key = process.env.ABSTRACTS_LINK_KEY;
+  if (!base || !key) fail('Liaison avec les résumés non configurée : ajoutez ABSTRACTS_URL et ABSTRACTS_LINK_KEY dans Vercel (projet du programme), puis redéployez.');
+  let r, j;
+  try { r = await fetch(base + '/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fn, args: [key, ...args] }) }); }
+  catch (e) { fail('Plateforme des résumés injoignable (' + base + '). Vérifiez ABSTRACTS_URL.'); }
+  try { j = await r.json(); } catch (e) { fail('Réponse illisible de la plateforme des résumés (erreur ' + r.status + '). Vérifiez ABSTRACTS_URL.'); }
+  if (!j.ok) fail(/Action inconnue/.test(j.error || '') ? 'La plateforme des résumés n\'est pas à jour : déployez sa dernière version (fonction de liaison).' : (j.error || 'Erreur de la plateforme des résumés.'));
+  return j.data;
+}
+
 const PUBLIC = {
   getPublic: async () => { const d = await svc.getPublic(); d.congress.codeRequired = !!process.env.PROPOSAL_CODE; return d; },
   submitProposal: async (ctx, input, code) => {
@@ -110,6 +126,8 @@ const ADMIN = {
   setProposalStatus: (a, id, st, note) => svc.setProposalStatus(a, id, st, note),
   deleteProposal: (a, id) => svc.deleteProposal(a, id),
   importProposal: (a, id, target) => svc.importProposal(a, id, target),
+  importAbstracts: async (a, refs) => svc.linkAbstracts(a, await abstractsCall('programmeLookup', refs)),
+  abstractSessions: () => abstractsCall('programmeSessions'),
   seedDemo: (a) => svc.seedDemo(a),
   clearProgramme: (a) => svc.clearProgramme(a)
 };

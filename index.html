@@ -192,7 +192,7 @@ tr.clk{cursor:pointer} tr.clk:hover td{background:var(--grid)}
   padding:calc(env(safe-area-inset-top,0px) + 14px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 20px) 18px;gap:12px}
 .modal{margin:auto;width:min(640px,calc(100% - 32px));max-height:calc(100% - 40px);overflow:auto;background:var(--bg);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:12px}
 .dhead{position:sticky;top:calc(-1 * (env(safe-area-inset-top,0px) + 14px));z-index:3;background:var(--bg);padding-block:6px;margin-top:-6px}
-.lect{display:grid;grid-template-columns:28px minmax(0,2.2fr) minmax(0,1.6fr) 74px 92px auto;gap:8px;align-items:start;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.lect{display:grid;grid-template-columns:28px minmax(0,2fr) minmax(0,1.5fr) 74px 150px auto;gap:8px;align-items:start;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
 @media (max-width:720px){.lect{grid-template-columns:28px minmax(0,1fr) minmax(0,1fr)}.lect>.wide{grid-column:2/-1}}
 .ord{display:flex;flex-direction:column;align-items:center;gap:2px}
 .ord b{font-family:var(--f-mono);font-size:13px}
@@ -279,6 +279,7 @@ tr.clk{cursor:pointer} tr.clk:hover td{background:var(--grid)}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:90;font-size:13.5px;max-width:calc(100% - 32px)}
 @media (max-width:640px){.modes .lg{display:none}.modes{width:100%;justify-content:space-between}.appbar{flex-wrap:wrap}.appbar .t{flex-basis:calc(100% - 60px)}.appbar .btn{flex:1;justify-content:center;text-align:center}}
 @media (max-width:640px){.mast{position:static}.brand span{display:none}.hero{padding:18px 16px}.modes button{padding:12px 8px}.card{padding:16px}.pitem{grid-template-columns:1fr;gap:4px}}
+.impbox{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;background:var(--bg2,rgba(0,0,0,.02))}
 </style>
 
 <header class="mast">
@@ -351,6 +352,15 @@ if(LIVE){
     mergePersons:(a,b)=>svc.mergePersons(actor(),a,b), swapSessions:(a,b,v,f)=>svc.swapSessions(actor(),a,b,v,f),
     submitProposal:(p)=>svc.submitProposal(p), setProposalStatus:(id,st,n)=>svc.setProposalStatus(actor(),id,st,n), deleteProposal:id=>svc.deleteProposal(actor(),id), importProposal:(id,t)=>svc.importProposal(actor(),id,t), renumber:()=>svc.renumber(actor()), seedDemo:()=>svc.seedDemo(actor()), clearProgramme:()=>svc.clearProgramme(actor())
   };
+  /* Démonstration : quelques résumés fictifs, pour essayer l'import par référence sans plateforme des résumés */
+  const DEMO_ABS={"FAP10-0001":{titre:"Stabilité d'une suspension buvable pédiatrique préparée à l'hôpital",thematique:"Médicaments, produits de santé et innovations thérapeutiques",auteurs:"Amel Kaci, Yacine Brahimi",presenter:{prenom:"amel",nom:"KACI",email:"amel.kaci@exemple.dz",statut_pro:"Résidente",etablissement:"CHU de Démonstration",wilaya:"Alger"}},
+    "FAP10-0002":{titre:"Pharmacovigilance des immunothérapies : série de cas",thematique:"Vigilances sanitaires",auteurs:"Nadia Ferhat, Karim Ouali",presenter:{prenom:"Nadia",nom:"Ferhat",email:"n.ferhat@exemple.dz",statut_pro:"Maître-assistante",etablissement:"EHS de Démonstration",wilaya:"Oran"}},
+    "FAP10-0003":{titre:"Dosage du tacrolimus : comparaison de deux méthodes",thematique:"Biologie et suivi thérapeutique",auteurs:"Sami Hadj",presenter:{prenom:"sami",nom:"hadj",email:"sami.hadj@exemple.dz",statut_pro:"Pharmacien",etablissement:"Laboratoire de Démonstration",wilaya:"Constantine"}},
+    "FAP10-0004":{titre:"Éducation thérapeutique à l'officine : évaluation d'un programme",thematique:"Pharmacie clinique",auteurs:"Lina Bensaid",presenter:{prenom:"Lina",nom:"Bensaid",email:"lina.bensaid@exemple.dz",statut_pro:"Pharmacienne d'officine",etablissement:"Officine de Démonstration",wilaya:"Blida"}}};
+  const DEMO_SES=[{id:"SO01",name:"Communications orales : du médicament au patient (démonstration)",theme:"",format:"Orale",refs:["FAP10-0001","FAP10-0002","FAP10-0003","FAP10-0004"]}];
+  const demoRef=r=>{ const x=String(r||"").toUpperCase().replace(/\s+/g,""); return /^\d{1,4}$/.test(x)?"FAP10-"+x.padStart(4,"0"):x; };
+  api.importAbstracts=refs=>svc.linkAbstracts(actor(),[...new Set((refs||[]).map(demoRef).filter(Boolean))].map(ref=>{ const a=DEMO_ABS[ref]; const se=DEMO_SES.find(x=>x.refs.includes(ref)); return a?Object.assign({ref,found:true,decision:"orale",session:se?{id:se.id,name:se.name,format:se.format}:null},a):{ref,found:false}; }));
+  api.abstractSessions=async()=>clone(DEMO_SES);
   api._boot=async()=>{ if(!(await store.sessions()).length && !ls.get("seeded")){ await svc.seedDemo("Démonstration"); ls.set("seeded",true); } };
 }
 
@@ -830,12 +840,15 @@ function drawEditor(){
   let body="";
   if(s.type==="lectures"){ const used=(s.lectures||[]).reduce((t,l)=>t+(+l.duration||0),0)+(+s.discussion||0), D=P.dur(s);
     body=persons("moderators",3,"Modérateurs",true)+`<div class="stack" style="gap:8px"><div class="row"><b>Conférences</b><span class="spacer"></span><span class="small ${used>D?"issue-c":used<D?"issue-a":"muted"} mono">${used} / ${D} min</span></div>
+      <div class="impbox"><div class="row" style="gap:8px;flex-wrap:wrap"><b class="small">Importer depuis la plateforme des résumés</b><span class="spacer"></span><button class="btn subtle sm" data-act="abssessions">Sessions proposées par le comité…</button></div>
+        <div class="row" style="gap:8px"><input class="in mono" id="imp-refs" placeholder="Références : FAP10-0078, 0147, 134 …" style="flex:1;min-width:0" aria-label="Références des résumés à importer"><button class="btn ghost sm" data-act="impabs">Importer</button></div>
+        <div class="tiny muted">Titre, orateur (auteur présentateur) et référence sont remplis ; l'orateur est retrouvé dans l'annuaire ou créé. 8 conférences au maximum par session.</div></div>
       <div class="timeline">${(s.lectures||[]).map((l,i)=>`<span style="flex:${+l.duration||1};background:var(--c-lectures);opacity:${.65+i*.12}">${i+1} · ${l.duration}′</span>`).join("")}<span style="flex:${+s.discussion||1};background:var(--c-break)">Discussion ${s.discussion}′</span>${used<D?`<span style="flex:${D-used};background:transparent;color:var(--muted)">libre</span>`:""}</div>
       ${(s.lectures||[]).map((l,i)=>`<div class="lect"><div class="ord"><button data-act="lup" data-i="${i}" aria-label="Monter">▲</button><b>${i+1}</b><button data-act="ldown" data-i="${i}" aria-label="Descendre">▼</button></div>
         <div class="wide"><label class="lbl" for="l-title${i}">Titre de la conférence</label><input class="in" id="l-title${i}" data-l="${i}" data-k="title" value="${esc(l.title)}"></div>
         <div class="wide"><label class="lbl">Orateur</label>${picker("lec:"+i,l.speakerId?[l.speakerId]:[],1)}</div>
         <div><label class="lbl" for="l-d${i}">Durée</label><input class="in mono" type="number" min="5" max="120" id="l-d${i}" data-l="${i}" data-k="duration" value="${l.duration}"></div>
-        <div><label class="lbl" for="l-r${i}">Réf. résumé</label><input class="in mono" id="l-r${i}" data-l="${i}" data-k="abstractRef" value="${esc(l.abstractRef)}" placeholder="FAP10-…"></div>
+        <div><label class="lbl" for="l-r${i}">Réf. résumé</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input class="in mono" id="l-r${i}" data-l="${i}" data-k="abstractRef" value="${esc(l.abstractRef)}" placeholder="FAP10-…" style="min-width:0"><button class="btn subtle sm" data-act="impone" data-i="${i}" title="Remplir titre et orateur depuis la plateforme des résumés" aria-label="Importer ce résumé">↧</button></div></div>
         <div class="stack" style="gap:4px"><label class="chk tiny" title="Visible au public"><input type="checkbox" data-l="${i}" data-k="visible"${l.visible!==false?" checked":""}> Public</label><button class="btn subtle sm" data-act="ldel" data-i="${i}" style="color:var(--crit);padding:0">Retirer</button></div></div>`).join("")}
       <div class="row"><button class="btn ghost sm" data-act="ladd">+ Ajouter une conférence</button><span class="spacer"></span><label class="lbl" for="e-disc" style="margin:0">Discussion générale (min)</label><input class="in mono" type="number" id="e-disc" min="0" max="120" value="${s.discussion}" style="width:84px"></div></div>`; }
   if(s.type==="panel") body=persons("moderators",3,"Modérateurs",true)+persons("panelists",0,"Panélistes",true);
@@ -879,6 +892,29 @@ function drawEditor(){
    <div class="row" style="position:sticky;bottom:calc(-1 * (env(safe-area-inset-bottom,0px) + 20px));background:var(--bg);padding-block:12px"><button class="btn" data-act="save">${isNew?"Créer la session":"Enregistrer"}</button><span class="small muted" id="e-dirty"></span></div>
   </aside></div>`);
   bindEditor();
+}
+/* ---- Import par référence depuis la plateforme des résumés ---- */
+function absSessionsModal(){ const L=(S.absSes||[]).map((x,i)=>Object.assign({i},x)), O=L.filter(x=>!/poster/i.test(x.format)), Po=L.filter(x=>/poster/i.test(x.format));
+  const row=x=>`<div class="row" style="gap:10px;padding:8px 0;border-top:1px solid var(--line)"><div style="flex:1;min-width:0"><div><b class="mono small">${esc(x.id)}</b> ${esc(x.name)}</div><div class="tiny muted">${x.format?esc(x.format)+" · ":""}${x.refs.length} résumé(s) : ${esc(x.refs.map(r=>r.replace(/^FAP10-/,"")).join(", "))}</div></div><button class="btn ghost sm" data-act="impses" data-v="${x.i}"${x.refs.length>8?' title="Seules les 8 premières références tiennent dans une session de conférences"':""}>Importer</button></div>`;
+  modal(`<h3 style="margin:0 0 6px">Sessions proposées par le comité scientifique</h3><p class="small muted" style="margin:0 0 8px">Issues de la plateforme des résumés (onglet Évaluation › Sessions proposées). L'import remplit les conférences de la session ouverte, dans l'ordre.</p>
+    ${L.length?(O.length?O.map(row).join(""):"")+(Po.length?`<div class="small muted" style="margin-top:10px">Sessions de posters (au-delà de 8 résumés, seules les 8 premières références sont importées) :</div>`+Po.map(row).join(""):""):`<div class="notice info">Aucune session n'est encore enregistrée dans la plateforme des résumés.</div>`}
+    <div class="row" style="margin-top:10px"><span class="spacer"></span><button class="btn ghost" data-act="closemodal">Fermer</button></div>`,true); }
+async function importAbs(refs,mode){
+  let r; try{ toast("Import en cours…"); r=await api.importAbstracts(refs); }catch(err){ toast(err.message); return; }
+  const PL=S.data.persons; (r.persons||[]).forEach(p=>{ const i=PL.findIndex(x=>x.id===p.id); if(i>=0) PL[i]=p; else PL.push(p); });
+  const found=r.items.filter(x=>x.found), miss=r.items.filter(x=>!x.found).map(x=>x.ref);
+  const L=ED.s.lectures=ED.s.lectures||[]; let added=0, dropped=0;
+  const put=(l,it)=>Object.assign(l,{title:it.title,speakerId:it.speakerId||l.speakerId,abstractRef:it.ref});
+  if(mode.index!=null){ if(found[0]) put(L[mode.index],found[0]); }
+  else found.forEach(it=>{ let l=L.find(x=>x.abstractRef===it.ref)||L.find(x=>!x.title&&!x.speakerId&&!x.abstractRef);
+    if(!l){ if(L.length>=8){ dropped++; return; } l={id:"L"+Date.now().toString(36)+L.length,title:"",speakerId:"",duration:L.length?(+L[L.length-1].duration||15):15,abstractRef:"",visible:true}; L.push(l); }
+    put(l,it); added++; });
+  const se=mode.session||(found.length&&found.every(x=>x.session&&found[0].session&&x.session.id===found[0].session.id)?found[0].session:null);
+  if(se&&!ED.s.title&&mode.index==null) ED.s.title=se.name;
+  const th=(C().themes||[]), ft=found.map(x=>x.theme).find(x=>th.includes(x)); if(ft&&!ED.s.theme) ED.s.theme=ft;
+  recompute(); { const d=$(".drawer"), y=d?d.scrollTop:0; drawEditor(); const n=$(".drawer"); if(n) n.scrollTop=y; }
+  const off=found.filter(x=>x.decision&&!["orale","poster"].includes(x.decision)).map(x=>x.ref);
+  toast([`${found.length} résumé(s) importé(s)`, r.created?`${r.created} intervenant(s) créé(s) dans l'annuaire`:"", miss.length?`introuvable(s) : ${miss.join(", ")}`:"", dropped?`${dropped} non importé(s) : 8 conférences au maximum`:"", off.length?`attention, pas encore accepté(s) : ${off.join(", ")}`:""].filter(Boolean).join(" · "));
 }
 function readEditor(){
   const s=ED.s, v=id=>{ const e=$("#"+id); return e?e.value:undefined; };
@@ -1120,6 +1156,10 @@ document.addEventListener("click",async e=>{
       try{ const r=await api.deleteSession(s.id); if(r.deleted) S.data.sessions=S.data.sessions.filter(x=>x.id!==s.id); else replaceSession(r.session); recompute(); await refreshAudit(); ED=null; layer(""); render(); toast(r.deleted?"Session supprimée.":"Session archivée et retirée du public."); }catch(err){ toast(err.message); } break; }
     case "dup": { readEditor(); const c=clone(ED.s); delete c.snapshot; Object.assign(c,{id:"",num:0,status:"brouillon",version:0,title:(c.title||"")+" (copie)"}); openEditor(null,c); toast("Copie prête : choisissez une salle ou un horaire, puis enregistrez."); break; }
     case "preview": { readEditor(); const snap=P.publicSnapshot(ED.s,S.data.persons||[]); modal(`<div class="notice info">Aperçu exact de ce que verra le public après publication.</div>${snapCard(snap)}<div class="row"><span class="spacer"></span><button class="btn ghost" data-act="closemodal">Fermer l'aperçu</button></div>`,true); break; }
+    case "impabs": { readEditor(); const refs=String(($("#imp-refs")||{}).value||"").split(/[\s,;]+/).filter(Boolean); if(!refs.length){ toast("Saisissez au moins une référence."); return; } await importAbs(refs,{}); break; }
+    case "impone": { readEditor(); const i=+t.dataset.i, r=(ED.s.lectures[i]||{}).abstractRef; if(!r){ toast("Saisissez d'abord la référence du résumé dans cette ligne."); return; } await importAbs([r],{index:i}); break; }
+    case "abssessions": { readEditor(); t.disabled=true; try{ S.absSes=await api.abstractSessions(); }catch(err){ toast(err.message); return; } finally{ t.disabled=false; } absSessionsModal(); break; }
+    case "impses": { const se=(S.absSes||[])[+v]; if(!se) return; closeModal(); readEditor(); await importAbs(se.refs,{session:se}); break; }
     case "ladd": readEditor(); ED.s.lectures.push({id:"L"+Date.now().toString(36),title:"",speakerId:"",duration:20,abstractRef:"",visible:true}); redrawEditorKeepScroll(); break;
     case "ldel": readEditor(); ED.s.lectures.splice(+t.dataset.i,1); redrawEditorKeepScroll(); break;
     case "lup": case "ldown": { readEditor(); const i=+t.dataset.i, j=a==="lup"?i-1:i+1, L=ED.s.lectures; if(j<0||j>=L.length) return; [L[i],L[j]]=[L[j],L[i]]; redrawEditorKeepScroll(); break; }
