@@ -87,7 +87,15 @@ async function abstractsCall(fn, ...args) {
   try { r = await fetch(base + '/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fn, args: [key, ...args] }) }); }
   catch (e) { fail('Plateforme des résumés injoignable (' + base + '). Vérifiez ABSTRACTS_URL.'); }
   try { j = await r.json(); } catch (e) { fail('Réponse illisible de la plateforme des résumés (erreur ' + r.status + '). Vérifiez ABSTRACTS_URL.'); }
-  if (!j.ok) fail(/Action inconnue/.test(j.error || '') ? 'La plateforme des résumés n\'est pas à jour : déployez sa dernière version (fonction de liaison).' : (j.error || 'Erreur de la plateforme des résumés.'));
+  if (!j.ok && /Action inconnue/.test(j.error || '')) {
+    /* Diagnostic : quel site répond à cette adresse ? */
+    let svc = '';
+    try { const g = await (await fetch(base + '/api')).json(); svc = String(g.service || ''); } catch (e) {}
+    if (/programme/i.test(svc)) fail('ABSTRACTS_URL (' + base + ') pointe vers le site du PROGRAMME. Mettez l\'adresse du site des RÉSUMÉS (projet Vercel des résumés), puis redéployez le programme.');
+    if (/sum/i.test(svc)) fail('Le site des résumés (' + base + ') tourne encore sur l\'ancien fichier api/index.js : remplacez-le par celui de la mise à jour dans le dépôt GitHub des RÉSUMÉS, attendez la fin du déploiement Vercel, puis réessayez.');
+    fail('Le site ' + base + ' ne répond pas comme la plateforme des résumés. Vérifiez ABSTRACTS_URL (adresse du site des résumés, sans /api).');
+  }
+  if (!j.ok) fail(j.error || 'Erreur de la plateforme des résumés.');
   return j.data;
 }
 
