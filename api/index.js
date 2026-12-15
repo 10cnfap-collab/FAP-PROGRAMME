@@ -117,16 +117,20 @@ async function mailBadge(ctx, r, b) {
 }
 
 /* ---- Programme PDF généré par l'administration (stocké en morceaux base64, servi par GET /api?pdf=1) ---- */
+/* hgetall : selon le client Upstash (désérialisation automatique désactivée), le résultat est un objet ou une liste [champ, valeur, …]. */
+const hObj = h => { if (!h) return {}; if (Array.isArray(h)) { const o = {}; for (let i = 0; i + 1 < h.length; i += 2) o[String(h[i])] = h[i + 1]; return o; } return h; };
 async function pdfMeta() { const v = await db().get(K.pdfMeta); return v ? (typeof v === 'string' ? JSON.parse(v) : v) : null; }
-const PDF_MAX_CHUNKS = 40, PDF_MAX_CHUNK = 800000;
+const PDF_MAX_CHUNKS = 40, PDF_MAX_CHUNK = 1000000;
 async function pdfUpload(a, uploadId, i, n, b64, info) {
   uploadId = String(uploadId || '').replace(/[^a-z0-9]/gi, '').slice(0, 24); i = +i; n = +n;
   if (!uploadId || !(n >= 1 && n <= PDF_MAX_CHUNKS) || !(i >= 0 && i < n)) fail('Envoi du PDF invalide.');
-  if (typeof b64 !== 'string' || !b64.length || b64.length > PDF_MAX_CHUNK || /[^A-Za-z0-9+/=]/.test(b64)) fail('Morceau de PDF invalide.');
+  if (typeof b64 !== 'string' || !b64.length) fail('Morceau de PDF vide : rechargez la page (Ctrl+F5) puis relancez la génération.');
+  if (b64.length > PDF_MAX_CHUNK) fail('Morceau de PDF trop gros (' + b64.length + ' caractères) : la page utilise une ancienne version. Rechargez-la complètement (Ctrl+F5, ou fermez et rouvrez l\'application), puis relancez la génération.');
+  if (/[^A-Za-z0-9+/=]/.test(b64)) fail('Morceau de PDF illisible : rechargez la page (Ctrl+F5) puis relancez la génération.');
   const stage = `${NS}:pdf:stage:${uploadId}`;
   await db().hset(stage, { [String(i)]: b64 }); await db().expire(stage, 3600);
   if (i < n - 1) return { received: i + 1, total: n };
-  const parts = await db().hgetall(stage) || {};
+  const parts = hObj(await db().hgetall(stage));
   for (let k = 0; k < n; k++) if (!parts[String(k)]) fail('PDF incomplet : relancez la génération.');
   const head = Buffer.from(String(parts['0']).slice(0, 8), 'base64').toString('latin1');
   if (!head.startsWith('%PDF')) fail('Le fichier envoyé n\'est pas un PDF.');
@@ -142,7 +146,7 @@ async function servePdf(req, res, q) {
   const meta = await pdfMeta(); const C = (await store.getCongress()) || PROG.defaultCongress();
   let admin = false; if (q.get('t')) { try { auth(q.get('t')); admin = true; } catch (e) { admin = false; } }
   if (!meta || (!C.pdfPublic && !admin)) { res.setHeader('Content-Type', 'text/plain; charset=utf-8'); return res.status(404).send('Programme PDF non disponible.'); }
-  const parts = await db().hgetall(K.pdfData) || {};
+  const parts = hObj(await db().hgetall(K.pdfData));
   const buf = Buffer.concat(Array.from({ length: meta.chunks }, (_, k) => Buffer.from(String(parts[String(k)] || ''), 'base64')));
   const name = 'programme-' + String(C.short || 'congres').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() + '.pdf';
   res.setHeader('Content-Type', 'application/pdf');
