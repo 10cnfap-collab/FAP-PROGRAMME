@@ -89,3 +89,8 @@ Le programme public est accessible sans connexion à l'adresse du site. Le lien 
 - Configuration > Salles : « + Ajouter l'espace posters » (ou une autre salle) ; une piste sans session peut être supprimée.
 - Constructeur : cliquer dans la colonne « Espace posters » > Session posters. Coller les références (FAP10-0078, 0147…) puis « Importer ces posters », ou « Sessions posters du comité… » pour importer d'un coup une session poster de la plateforme des résumés (jusqu'à 150 posters). Titre, présentateur et référence sont remplis ; « Numéroter les panneaux » attribue P01-01, P01-02…
 - Programme public, fiche de session et PDF : liste des posters avec panneau, référence, titre et présentateur.
+
+## v11 — Import des posters par session, inscription
+- Session posters : taper « SP01 » (numéro de session de la plateforme des résumés) ramène tous ses posters ; on peut combiner avec des références individuelles (« SP01 FAP10-0078 0147 »).
+- Inscription : le participant coche d'abord sa catégorie (étudiant, membre FAP, communicant poster, communicant oral, non membre) ; téléphone et « WhatsApp sur ce numéro ? » obligatoires (autre numéro WhatsApp facultatif) ; la grille des tarifs est affichée en bas de page.
+- Administration > Inscriptions : WhatsApp visible dans la liste, modifiable dans la fiche, et exporté (colonnes WhatsApp, Autre n° WhatsApp, Catégorie d'inscription).

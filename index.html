@@ -286,6 +286,7 @@ tr.clk{cursor:pointer} tr.clk:hover td{background:var(--grid)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex-wrap:wrap}.seg button{border:0;background:var(--surface);padding:9px 14px;font:inherit;font-size:14px;cursor:pointer;color:var(--ink)}.seg button[aria-pressed="true"]{background:var(--ink);color:#fff}
 .tarifbox{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:10px;background:var(--soft);border:1px solid var(--line)}.tarifbox b{font-size:18px}
 .feegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:6px}.feegrid div{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column}.feegrid span{font-size:12px;color:var(--muted)}.feegrid b{font-size:16px}
+.regtypes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.regtype{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-weight:600;background:var(--card,#fff)}.regtype:has(input:checked){border-color:var(--accent,#0a72b3);box-shadow:inset 0 0 0 1px var(--accent,#0a72b3);background:var(--tint,#e8f2fb)}.regtype input{accent-color:var(--accent,#0a72b3)}
 .badgecard{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;color:#111;max-width:560px;width:100%;box-shadow:0 2px 10px rgba(0,0,0,.06)}
 .bc-top{background:var(--ink,#0b2a4a);color:#fff;padding:12px 18px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.bc-top span{font-size:13px;opacity:.85}
 .bc-body{display:flex;gap:16px;padding:18px;align-items:center;flex-wrap:wrap}.bc-id{flex:1;min-width:200px;display:flex;flex-direction:column;gap:4px}.bc-name{font-size:24px;line-height:1.15}
@@ -375,7 +376,7 @@ if(LIVE){
     "FAP10-0002":{titre:"Pharmacovigilance des immunothérapies : série de cas",thematique:"Vigilances sanitaires",auteurs:"Nadia Ferhat, Karim Ouali",presenter:{prenom:"Nadia",nom:"Ferhat",email:"n.ferhat@exemple.dz",statut_pro:"Maître-assistante",etablissement:"EHS de Démonstration",wilaya:"Oran"}},
     "FAP10-0003":{titre:"Dosage du tacrolimus : comparaison de deux méthodes",thematique:"Biologie et suivi thérapeutique",auteurs:"Sami Hadj",presenter:{prenom:"sami",nom:"hadj",email:"sami.hadj@exemple.dz",statut_pro:"Pharmacien",etablissement:"Laboratoire de Démonstration",wilaya:"Constantine"}},
     "FAP10-0004":{titre:"Éducation thérapeutique à l'officine : évaluation d'un programme",thematique:"Pharmacie clinique",auteurs:"Lina Bensaid",presenter:{prenom:"Lina",nom:"Bensaid",email:"lina.bensaid@exemple.dz",statut_pro:"Pharmacienne d'officine",etablissement:"Officine de Démonstration",wilaya:"Blida"}}};
-  const DEMO_SES=[{id:"SO01",name:"Communications orales : du médicament au patient (démonstration)",theme:"",format:"Orale",refs:["FAP10-0001","FAP10-0002","FAP10-0003","FAP10-0004"]}];
+  const DEMO_SES=[{id:"SP01",name:"Posters : médicament et patient (démonstration)",theme:"",format:"Poster",refs:["FAP10-0001","FAP10-0003","FAP10-0004"]},{id:"SO01",name:"Communications orales : du médicament au patient (démonstration)",theme:"",format:"Orale",refs:["FAP10-0001","FAP10-0002","FAP10-0003","FAP10-0004"]}];
   const demoRef=r=>{ const x=String(r||"").toUpperCase().replace(/\s+/g,""); return /^\d{1,4}$/.test(x)?"FAP10-"+x.padStart(4,"0"):x; };
   api.importAbstracts=refs=>svc.linkAbstracts(actor(),[...new Set((refs||[]).map(demoRef).filter(Boolean))].map(ref=>{ const a=DEMO_ABS[ref]; const se=DEMO_SES.find(x=>x.refs.includes(ref)); return a?Object.assign({ref,found:true,decision:"orale",session:se?{id:se.id,name:se.name,format:se.format}:null},a):{ref,found:false}; }));
   api.abstractSessions=async()=>clone(DEMO_SES);
@@ -938,8 +939,8 @@ function drawEditor(){
   if(s.type==="posters"){ const PO=s.posters||[];
     body=persons("moderators",4,"Modération / jury (facultatif)")+`<div class="stack" style="gap:8px"><div class="row"><b>Posters</b><span class="spacer"></span><span class="small muted mono">${PO.length} poster${PO.length>1?"s":""}</span></div>
       <div class="impbox"><div class="row" style="gap:8px;flex-wrap:wrap"><b class="small">Importer depuis la plateforme des résumés</b><span class="spacer"></span><button class="btn subtle sm" data-act="abssessions">Sessions posters du comité…</button></div>
-        <textarea class="ta mono" id="imp-refs" rows="2" placeholder="Références : FAP10-0078, 0147, 134 … (une liste entière peut être collée)" aria-label="Références des résumés à importer"></textarea>
-        <div class="row" style="gap:8px"><button class="btn ghost sm" data-act="impabs">Importer ces posters</button><span class="tiny muted">Titre, présentateur (auteur présentateur) et référence sont remplis ; le présentateur est retrouvé dans l'annuaire ou créé. Jusqu'à 150 posters.</span></div></div>
+        <textarea class="ta mono" id="imp-refs" rows="2" placeholder="Numéro de session (SP01) et/ou références : FAP10-0078, 0147, 134 … (une liste entière peut être collée)" aria-label="Session ou références des résumés à importer"></textarea>
+        <div class="row" style="gap:8px"><button class="btn ghost sm" data-act="impabs">Importer ces posters</button><span class="tiny muted">Tapez « SP01 » pour ramener tous les posters de cette session, ou des références pour un import individuel (les deux peuvent être combinés). Titre, présentateur et référence sont remplis ; jusqu'à 150 posters.</span></div></div>
       <div class="row" style="gap:8px"><button class="btn ghost sm" data-act="poadd">+ Ajouter un poster</button><button class="btn subtle sm" data-act="ponum">Numéroter les panneaux</button><span class="spacer"></span>${PO.length?`<button class="btn subtle sm" data-act="poclear" style="color:var(--crit)">Vider la liste</button>`:""}</div>
       ${PO.map((l,i)=>`<div class="lect" style="grid-template-columns:auto 70px 110px 1fr 1fr auto"><div class="ord"><button data-act="pup" data-i="${i}" aria-label="Monter">▲</button><b>${i+1}</b><button data-act="pdown" data-i="${i}" aria-label="Descendre">▼</button></div>
         <div><label class="lbl" for="p-b${i}">Panneau</label><input class="in mono" id="p-b${i}" data-po="${i}" data-k="board" value="${esc(l.board)}"></div>
@@ -1005,7 +1006,7 @@ async function importAbs(refs,mode){
     const th=(C().themes||[]), ft=found.map(x=>x.theme).find(x=>th.includes(x)); if(ft&&!ED.s.theme) ED.s.theme=ft;
     recompute(); { const d=$(".drawer"), y=d?d.scrollTop:0; drawEditor(); const n=$(".drawer"); if(n) n.scrollTop=y; }
     const off=found.filter(x=>x.decision&&!["orale","poster"].includes(x.decision)).map(x=>x.ref);
-    toast([`${added} poster(s) ajouté(s)`+(upd?`, ${upd} mis à jour`:""), r.created?`${r.created} présentateur(s) créé(s) dans l'annuaire`:"", miss.length?`introuvable(s) : ${miss.join(", ")}`:"", off.length?`attention, pas encore accepté(s) : ${off.join(", ")}`:""].filter(Boolean).join(" · "),9000); return; }
+    toast([`${added} poster(s) ajouté(s)`+(upd?`, ${upd} mis à jour`:""), r.created?`${r.created} présentateur(s) créé(s) dans l'annuaire`:"", miss.length?`introuvable(s) : ${miss.join(", ")}`:"", off.length?`attention, pas encore accepté(s) : ${off.join(", ")}`:"", mode.warn||""].filter(Boolean).join(" · "),9000); return; }
   const PL=S.data.persons; (r.persons||[]).forEach(p=>{ const i=PL.findIndex(x=>x.id===p.id); if(i>=0) PL[i]=p; else PL.push(p); });
   const found=r.items.filter(x=>x.found), miss=r.items.filter(x=>!x.found).map(x=>x.ref);
   const L=ED.s.lectures=ED.s.lectures||[]; let added=0, dropped=0;
@@ -1242,10 +1243,12 @@ document.addEventListener("click",async e=>{
     case "closemodal": stopScan(); closeModal(); break;
     /* ---- Inscriptions : formulaire public ---- */
     case "rf-comm": readRF(); S.rf.comm=v==="1"; if(!S.rf.comm) S.rf.lookup=null; render(); break;
+    case "rf-type": readRF(); S.rf.regType=v; S.rf.comm=v==="poster"||v==="oral"; if(!S.rf.comm) S.rf.lookup=null; if(v==="etudiant"&&!S.rf.category) S.rf.category="Étudiant"; if(v!=="etudiant"&&S.rf.category==="Étudiant") S.rf.category=""; render(); break;
+    case "rf-wa": readRF(); S.rf.whatsapp=v; render(); break;
     case "rf-unlink": readRF(); S.rf.lookup=null; render(); break;
     case "rf-new": S.rfDone=null; S.rf=blankRF(); render(); window.scrollTo(0,0); break;
     case "rf-lookup": { readRF(); t.disabled=true; try{ const L=await api.regLookup(S.rf.ref,S.rf.email); Object.assign(S.rf,{lookup:L,firstName:L.firstName,lastName:L.lastName,email:L.email,phone:L.phone||S.rf.phone,institution:L.institution,wilaya:L.wilaya}); render(); }catch(err){ toast(err.message); } finally{ t.disabled=false; } break; }
-    case "rf-send": { readRF(); const f=S.rf, inp=Object.assign({},f,{abstractRef:f.comm&&f.lookup?f.lookup.abstractRef:""}); delete inp.lookup; t.disabled=true;
+    case "rf-send": { readRF(); const f=S.rf, inp=Object.assign({},f,{abstractRef:f.comm&&f.lookup?f.lookup.abstractRef:"",member:f.regType==="membre"}); delete inp.lookup; t.disabled=true;
       try{ S.rfDone=await api.register(inp); render(); window.scrollTo(0,0); }catch(err){ const e=$("#rf-err"); if(e) e.innerHTML=`<div class="notice crit">${esc(err.message)}</div>`; else toast(err.message); } finally{ t.disabled=false; } break; }
     case "printbadge": window.print(); break;
     case "pdfprog": { if(!S.pub) await loadPublic(); printProgramme(); break; }
@@ -1298,7 +1301,14 @@ document.addEventListener("click",async e=>{
       try{ const r=await api.deleteSession(s.id); if(r.deleted) S.data.sessions=S.data.sessions.filter(x=>x.id!==s.id); else replaceSession(r.session); recompute(); await refreshAudit(); ED=null; layer(""); render(); toast(r.deleted?"Session supprimée.":"Session archivée et retirée du public."); }catch(err){ toast(err.message); } break; }
     case "dup": { readEditor(); const c=clone(ED.s); delete c.snapshot; Object.assign(c,{id:"",num:0,status:"brouillon",version:0,title:(c.title||"")+" (copie)"}); openEditor(null,c); toast("Copie prête : choisissez une salle ou un horaire, puis enregistrez."); break; }
     case "preview": { readEditor(); const snap=P.publicSnapshot(ED.s,S.data.persons||[]); modal(`<div class="notice info">Aperçu exact de ce que verra le public après publication.</div>${snapCard(snap)}<div class="row"><span class="spacer"></span><button class="btn ghost" data-act="closemodal">Fermer l'aperçu</button></div>`,true); break; }
-    case "impabs": { readEditor(); const refs=String(($("#imp-refs")||{}).value||"").split(/[\s,;]+/).filter(Boolean); if(!refs.length){ toast("Saisissez au moins une référence."); return; } await importAbs(refs,{}); break; }
+    case "impabs": { readEditor(); const toks=String(($("#imp-refs")||{}).value||"").split(/[\s,;]+/).filter(Boolean); if(!toks.length){ toast("Saisissez au moins une référence ou un numéro de session (ex. SP01)."); return; }
+      const isSes=x=>/^S[OP]?\d{1,3}$/i.test(x)||/^[A-Z]{1,3}\d{1,3}$/i.test(x)&&!/^\d+$/.test(x)&&!/^FAP/i.test(x);
+      const codes=toks.filter(isSes), indiv=toks.filter(x=>!isSes(x)), refs=[]; let mode={};
+      if(codes.length){ t.disabled=true; try{ S.absSes=S.absSes&&S.absSes.length?S.absSes:await api.abstractSessions(); }catch(err){ toast(err.message); return; } finally{ t.disabled=false; }
+        const norm=x=>String(x).toUpperCase().replace(/^([A-Z]+)0*(\d+)$/,(m,a,b)=>a+String(+b).padStart(2,"0"));
+        const bad=[]; codes.forEach(cd=>{ const se=(S.absSes||[]).find(x=>norm(x.id)===norm(cd)); if(!se){ bad.push(cd); return; } refs.push(...se.refs); if(codes.length===1&&!indiv.length) mode={session:se}; });
+        if(bad.length){ mode.warn="session(s) introuvable(s) dans la plateforme des résumés : "+bad.join(", "); if(!refs.length&&!indiv.length){ toast("Session(s) introuvable(s) dans la plateforme des résumés : "+bad.join(", ")+". Vérifiez que les sessions y sont enregistrées.",9000); return; } } }
+      refs.push(...indiv); await importAbs(refs,mode); break; }
     case "impone": { readEditor(); const i=+t.dataset.i, r=(ED.s.lectures[i]||{}).abstractRef; if(!r){ toast("Saisissez d'abord la référence du résumé dans cette ligne."); return; } await importAbs([r],{index:i}); break; }
     case "abssessions": { readEditor(); t.disabled=true; try{ S.absSes=await api.abstractSessions(); }catch(err){ toast(err.message); return; } finally{ t.disabled=false; } absSessionsModal(); break; }
     case "impses": { const se=(S.absSes||[])[+v]; if(!se) return; closeModal(); readEditor(); await importAbs(se.refs,{session:se}); break; }
@@ -1408,7 +1418,7 @@ async function saveConfig(){
 /* ======================= Inscriptions au congrès ======================= */
 const RC=()=>P.regConfig((S.pub&&S.pub.congress)||C());
 const money=(n,cur)=>Number(n||0)===0?"Gratuit":Number(n).toLocaleString("fr-FR")+" "+(cur||RC().currency);
-const blankRF=()=>({comm:false,ref:"",email:"",title:"",firstName:"",lastName:"",phone:"",category:"",institution:"",wilaya:"",member:false,memberNo:"",lookup:null});
+const blankRF=()=>({regType:"",comm:false,ref:"",email:"",title:"",firstName:"",lastName:"",phone:"",whatsapp:"",whatsappNo:"",category:"",institution:"",wilaya:"",member:false,memberNo:"",lookup:null});
 S.rf=S.rf||blankRF();
 function qrSvg(text,px){
   if(!window.qrcode){ loadQR().then(()=>render()).catch(()=>{}); return `<div class="qrph" style="width:${px}px;height:${px}px">QR…</div>`; }
@@ -1436,7 +1446,7 @@ function viewBadge(){
     <div class="row noprint"><button class="btn" data-act="printbadge">Imprimer / PDF</button><button class="btn ghost" data-act="mode" data-v="public">Voir le programme</button></div></div>`;
 }
 function rfTarifBox(){
-  const f=S.rf, lk=f.comm&&f.lookup; const t=P.regTarif({category:f.category,member:f.member,decision:lk?lk.decision:"",bourse:lk?lk.bourse:false},RC());
+  const f=S.rf, lk=f.comm&&f.lookup; const t=P.regTarif({category:f.category,regType:f.regType,member:f.regType==="membre",decision:lk?lk.decision:"",bourse:lk?lk.bourse:false},RC());
   return `<div class="tarifbox"><span class="small muted">Votre tarif</span><b>${esc(t.label)} · ${esc(money(t.amount))}</b>${t.key==="membre"?`<span class="tiny muted">Carte de membre à présenter à l'accueil.</span>`:t.key==="etudiant"?`<span class="tiny muted">Carte d'étudiant à présenter à l'accueil.</span>`:""}</div>`;
 }
 function viewRegister(){
@@ -1448,27 +1458,31 @@ function viewRegister(){
     <div class="row noprint"><button class="btn" data-act="printbadge">Imprimer / PDF</button><button class="btn ghost" data-act="rf-new">Inscrire une autre personne</button><button class="btn ghost" data-act="mode" data-v="public">Voir le programme</button></div></div>`;
   const F=R0.fees;
   const head=`<div class="card head stack"><span class="eyebrow">${esc(c.short)}</span><h1 class="h1">Inscription au congrès</h1>
-     <p style="margin:0">${esc(c.name)} — ${esc(fmtDay(c.days[0].date,{day:"numeric"}))}–${esc(fmtDay(c.days[c.days.length-1].date,{day:"numeric",month:"long",year:"numeric"}))}${c.venue?", "+esc(c.venue):""}.</p>
-     <div class="feegrid">${[["Étudiant",F.etudiant],["Membre FAP",F.membre],["Communicant poster",F.poster],["Communicant oral",F.oral],["Non membre",F.standard],["Boursier",F.boursier]].map(([l,v])=>`<div><span>${esc(l)}</span><b>${esc(money(v))}</b></div>`).join("")}</div></div>`;
-  if(!R0.open) return `<div class="wrap stack" style="max-width:820px">${head}<div class="notice info">Les inscriptions en ligne sont closes. Vous pouvez vous inscrire sur place, à l'accueil du congrès.</div></div>`;
+     <p style="margin:0">${esc(c.name)} — ${esc(fmtDay(c.days[0].date,{day:"numeric"}))}–${esc(fmtDay(c.days[c.days.length-1].date,{day:"numeric",month:"long",year:"numeric"}))}${c.venue?", "+esc(c.venue):""}.</p></div>`;
+  const fees=`<div class="card stack"><h3 style="font-size:17px">Tarifs d'inscription</h3>
+     <div class="feegrid">${[["Étudiant",F.etudiant],["Membre FAP",F.membre],["Communicant poster",F.poster],["Communicant oral",F.oral],["Non membre",F.standard],["Boursier (bourse FAP retenue)",F.boursier]].map(([l,v])=>`<div><span>${esc(l)}</span><b>${esc(money(v))}</b></div>`).join("")}</div>
+     <p class="small muted" style="margin:0">Carte d'étudiant ou de membre à présenter à l'accueil. Les communicants sont reconnus par la référence de leur résumé accepté.</p></div>`;
+  if(!R0.open) return `<div class="wrap stack" style="max-width:820px">${head}<div class="notice info">Les inscriptions en ligne sont closes. Vous pouvez vous inscrire sur place, à l'accueil du congrès.</div>${fees}</div>`;
   const fld=(k,l,o={})=>`<div${o.wide?' style="grid-column:1/-1"':""}><label class="lbl" for="rf-${k}">${esc(l)}${o.req?' <span class="req">*</span>':""}</label>${o.sel?`<select class="sel" id="rf-${k}" data-rf="${k}"${o.lock?" disabled":""}><option value="">—</option>${o.sel.map(x=>`<option${f[k]===x?" selected":""}>${esc(x)}</option>`).join("")}</select>`:`<input class="in" id="rf-${k}" data-rf="${k}" type="${o.type||"text"}" value="${esc(f[k])}"${o.lock?" readonly":""}${o.ph?` placeholder="${esc(o.ph)}"`:""}>`}</div>`;
   const lk=f.comm&&f.lookup;
   return `<div class="wrap stack" style="max-width:820px">${head}
-    <div class="card stack"><h3 style="font-size:17px">Êtes-vous communicant ?</h3>
-      <div class="seg" role="radiogroup"><button type="button" data-act="rf-comm" data-v="0" aria-pressed="${!f.comm}">Non, je participe</button><button type="button" data-act="rf-comm" data-v="1" aria-pressed="${f.comm}">Oui, mon résumé est accepté</button></div>
+    <div class="card stack"><h3 style="font-size:17px">Votre catégorie d'inscription <span class="req">*</span></h3>
+      <div class="regtypes" role="radiogroup" aria-label="Catégorie d'inscription">${Object.entries(P.REG_TYPES).map(([k,l])=>`<label class="regtype"><input type="radio" name="rf-type" data-act="rf-type" data-v="${k}"${f.regType===k?" checked":""}><span>${esc(l)}</span></label>`).join("")}</div>
       ${f.comm?(lk?`<div class="notice ok">Dossier <b>${esc(lk.abstractRef)}</b> chargé : « ${esc(lk.abstractTitle)} » — ${lk.decision==="orale"?"communication orale":"poster"}${lk.bourse?" · boursier":""}. <button class="btn subtle sm" data-act="rf-unlink">Changer</button></div>`
         :`<p class="small muted" style="margin:0">Indiquez la référence de votre résumé et l'adresse e-mail utilisée lors du dépôt : vos informations se chargent automatiquement.</p>
         <div class="fgrid">${fld("ref","Référence du résumé",{req:1,ph:"FAP10-0078"})}${fld("email","E-mail du dépôt",{req:1,type:"email"})}</div>
         <div class="row"><button class="btn" data-act="rf-lookup">Charger mon dossier</button></div>`):""}
     </div>
-    ${!f.comm||lk?`<div class="card stack"><h3 style="font-size:17px">Vos coordonnées</h3>
-      <div class="fgrid">${fld("title","Titre",{sel:P.TITLES})}${fld("firstName","Prénom",{req:1})}${fld("lastName","Nom",{req:1})}${fld("email","E-mail",{req:1,type:"email",lock:!!lk})}${fld("phone","Téléphone",{type:"tel"})}${fld("category","Catégorie",{req:1,sel:P.REG_CATEGORIES})}${fld("institution","Établissement",{req:1,wide:1})}${fld("wilaya","Wilaya")}</div>
-      <label class="chk"><input type="checkbox" data-rf="member"${f.member?" checked":""}> Je suis membre de la FAP (à jour de cotisation)</label>
-      ${f.member?`<div class="fgrid">${fld("memberNo","N° d'adhérent (facultatif)")}</div>`:""}
+    ${f.regType&&(!f.comm||lk)?`<div class="card stack"><h3 style="font-size:17px">Vos coordonnées</h3>
+      <div class="fgrid">${fld("title","Titre",{sel:P.TITLES})}${fld("firstName","Prénom",{req:1})}${fld("lastName","Nom",{req:1})}${fld("email","E-mail",{req:1,type:"email",lock:!!lk})}${fld("phone","Téléphone",{type:"tel",req:1})}
+        <div><span class="lbl">WhatsApp sur ce numéro ? <span class="req">*</span></span><div class="seg" role="radiogroup" aria-label="WhatsApp sur ce numéro"><button type="button" data-act="rf-wa" data-v="oui" aria-pressed="${f.whatsapp==="oui"}">Oui</button><button type="button" data-act="rf-wa" data-v="non" aria-pressed="${f.whatsapp==="non"}">Non</button></div></div>
+        ${f.whatsapp==="non"?fld("whatsappNo","Autre numéro WhatsApp (facultatif)",{type:"tel"}):""}
+        ${fld("category","Profession",{req:1,sel:P.REG_CATEGORIES})}${fld("institution","Établissement",{req:1,wide:1})}${fld("wilaya","Wilaya")}${f.regType==="membre"?fld("memberNo","N° d'adhérent (facultatif)"):""}</div>
       <div id="rf-tarif">${rfTarifBox()}</div>
       <p class="small muted" style="margin:0">${esc(R0.payInfo)}</p>
       <div id="rf-err"></div>
       <div class="row"><button class="btn" data-act="rf-send">Valider mon inscription</button></div></div>`:""}
+    ${fees}
   </div>`;
 }
 function readRF(){ $$("[data-rf]").forEach(el=>{ const k=el.dataset.rf; S.rf[k]=el.type==="checkbox"?el.checked:el.value; }); }
@@ -1510,7 +1524,7 @@ function aRegs(){
       <select class="sel" id="rg-s" aria-label="Statut" style="width:auto"><option value="">Inscriptions actives</option><option value="all"${S.rgS==="all"?" selected":""}>Y compris annulées</option></select></div>
       <div class="small muted">${L.length} inscription(s)</div>
       <div class="tw"><table><thead><tr><th>N°</th><th>Participant</th><th>Catégorie · établissement</th><th>Tarif</th><th>Paiement</th><th>Présence</th><th></th></tr></thead><tbody>
-      ${L.map(r=>`<tr${r.status==="annulee"?' style="opacity:.55"':""}><td class="mono">${esc(r.id)}</td><td><b>${esc(regName(r))}</b><div class="tiny muted">${esc(r.email)}${r.phone?" · "+esc(r.phone):""}</div>${r.abstractRef?`<div class="tiny mono">${esc(r.abstractRef)}${r.decision?" · "+esc(r.decision):""}</div>`:""}</td>
+      ${L.map(r=>`<tr${r.status==="annulee"?' style="opacity:.55"':""}><td class="mono">${esc(r.id)}</td><td><b>${esc(regName(r))}</b><div class="tiny muted">${esc(r.email)}${r.phone?" · "+esc(r.phone):""}${r.whatsapp==="oui"?` · <b style="color:#15803d">WhatsApp</b>`:r.whatsappNo?` · <b style="color:#15803d">WhatsApp ${esc(r.whatsappNo)}</b>`:r.whatsapp==="non"?" · pas de WhatsApp":""}</div>${r.abstractRef?`<div class="tiny mono">${esc(r.abstractRef)}${r.decision?" · "+esc(r.decision):""}</div>`:""}</td>
         <td class="small">${esc(r.category)}<div class="tiny muted">${esc(r.institution)}${r.wilaya?" · "+esc(r.wilaya):""}</div></td><td class="small">${esc(r.tarifLabel)}<div class="mono">${esc(money(r.amount))}</div>${r.source==="sur_place"?`<div class="tiny muted">sur place</div>`:""}</td>
         <td>${payCell(r)}</td><td>${presCell(r)}</td><td class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn subtle sm" data-act="rgbadge" data-v="${esc(r.id)}">Badge</button><button class="btn subtle sm" data-act="rgedit" data-v="${esc(r.id)}">Modifier</button></td></tr>`).join("")||`<tr><td colspan="7" class="muted">Aucune inscription.</td></tr>`}
       </tbody></table></div></div>`;
@@ -1533,7 +1547,8 @@ function regModal(r){
   modal(`<h3 style="margin:0 0 4px">${r?"Inscription "+esc(r.id):"Inscription sur place"}</h3>
     ${!r?`<div class="card sec stack" style="padding:10px 12px"><b class="small">Communicant ? Chargez son dossier</b><div class="row" style="gap:6px"><input class="in mono" id="rm-ref" placeholder="FAP10-0078" style="width:150px"><input class="in" id="rm-lkmail" type="email" placeholder="e-mail du dépôt" style="flex:1"><button class="btn ghost sm" data-act="rmlookup">Charger</button></div><div id="rm-lk" class="tiny muted"></div></div>`
       :e.abstractRef?`<div class="small">Résumé <b class="mono">${esc(e.abstractRef)}</b> · ${esc(e.decision)}${e.bourse?" · boursier":""}</div>`:""}
-    <div class="fgrid">${fld("title","Titre",{sel:P.TITLES})}${fld("firstName","Prénom",{req:1})}${fld("lastName","Nom",{req:1})}${fld("email","E-mail",{req:1,type:"email"})}${fld("phone","Téléphone")}${fld("category","Catégorie",{req:1,sel:P.REG_CATEGORIES})}${fld("institution","Établissement",{req:1,wide:1})}${fld("wilaya","Wilaya")}${fld("memberNo","N° d'adhérent")}</div>
+    <div class="fgrid">${fld("title","Titre",{sel:P.TITLES})}${fld("firstName","Prénom",{req:1})}${fld("lastName","Nom",{req:1})}${fld("email","E-mail",{req:1,type:"email"})}${fld("phone","Téléphone")}<div><label class="lbl" for="rm-whatsapp">WhatsApp sur ce numéro</label><select class="sel" id="rm-whatsapp"><option value="">—</option><option value="oui"${e.whatsapp==="oui"?" selected":""}>Oui</option><option value="non"${e.whatsapp==="non"?" selected":""}>Non</option></select></div>${fld("whatsappNo","Autre numéro WhatsApp")}
+      <div><label class="lbl" for="rm-regType">Catégorie d'inscription</label><select class="sel" id="rm-regType"><option value="">Automatique</option>${Object.entries(P.REG_TYPES).map(([k,l])=>`<option value="${k}"${e.regType===k?" selected":""}>${esc(l)}</option>`).join("")}</select></div>${fld("category","Profession",{req:1,sel:P.REG_CATEGORIES})}${fld("institution","Établissement",{req:1,wide:1})}${fld("wilaya","Wilaya")}${fld("memberNo","N° d'adhérent")}</div>
     <label class="chk"><input type="checkbox" id="rm-member"${e.member?" checked":""}> Membre de la FAP</label>
     ${r?`<div class="fgrid"><div><label class="lbl" for="rm-tarif">Tarif</label><select class="sel" id="rm-tarif"><option value="">Automatique (${esc(r.tarifLabel)})</option>${Object.entries(P.REG_TARIFS).map(([k,l])=>`<option value="${k}">${esc(l)} · ${esc(money(fees[k]))}</option>`).join("")}</select></div>
         <div style="grid-column:1/-1"><label class="lbl" for="rm-note">Note interne</label><input class="in" id="rm-note" value="${esc(e.note||"")}"></div></div>`
@@ -1544,12 +1559,12 @@ function regModal(r){
   S.rmLk=null;
 }
 function readRM(){ const g=k=>{ const el=$("#rm-"+k); return el?el.value:""; };
-  return { title:g("title"), firstName:g("firstName"), lastName:g("lastName"), email:g("email"), phone:g("phone"), category:g("category"), institution:g("institution"), wilaya:g("wilaya"), memberNo:g("memberNo"),
+  return { title:g("title"), firstName:g("firstName"), lastName:g("lastName"), email:g("email"), phone:g("phone"), whatsapp:g("whatsapp"), whatsappNo:g("whatsappNo"), ...(g("regType")?{regType:g("regType")}:{}), category:g("category"), institution:g("institution"), wilaya:g("wilaya"), memberNo:g("memberNo"),
     member:!!($("#rm-member")||{}).checked, note:g("note"), tarifOverride:g("tarif")||undefined, abstractRef:S.rmLk?S.rmLk.abstractRef:"",
     payNow:!!($("#rm-paynow")||{}).checked, payMode:g("paymode"), checkInNow:!!($("#rm-checkin")||{}).checked, sendMail:!!($("#rm-mail")||{}).checked }; }
 function regCsv(){
-  const H=["N°","Titre","Prénom","Nom","E-mail","Téléphone","Catégorie","Établissement","Wilaya","Membre","N° adhérent","Référence résumé","Décision","Boursier","Tarif","Montant","Payé","Mode","Date paiement","Présent","Arrivée","Source","Statut","Inscrit le","Note"];
-  const rows=regs().map(r=>[r.id,r.title,r.firstName,r.lastName,r.email,r.phone,r.category,r.institution,r.wilaya,r.member?"Oui":"Non",r.memberNo,r.abstractRef,r.decision,r.bourse?"Oui":"Non",r.tarifLabel,r.amount,r.paid?"Oui":"Non",P.REG_PAY_MODES[r.payMode]||"",r.paidAt?fmtAt(r.paidAt):"",r.checkedIn?"Oui":"Non",r.checkedAt?fmtAt(r.checkedAt):"",r.source==="sur_place"?"Sur place":"En ligne",r.status==="annulee"?"Annulée":"Active",fmtAt(r.createdAt),r.note]);
+  const H=["N°","Titre","Prénom","Nom","E-mail","Téléphone","WhatsApp","Autre n° WhatsApp","Catégorie d'inscription","Profession","Établissement","Wilaya","Membre","N° adhérent","Référence résumé","Décision","Boursier","Tarif","Montant","Payé","Mode","Date paiement","Présent","Arrivée","Source","Statut","Inscrit le","Note"];
+  const rows=regs().map(r=>[r.id,r.title,r.firstName,r.lastName,r.email,r.phone,r.whatsapp==="oui"?"Oui":r.whatsapp==="non"?"Non":"",r.whatsappNo,P.REG_TYPES[r.regType]||"",r.category,r.institution,r.wilaya,r.member?"Oui":"Non",r.memberNo,r.abstractRef,r.decision,r.bourse?"Oui":"Non",r.tarifLabel,r.amount,r.paid?"Oui":"Non",P.REG_PAY_MODES[r.payMode]||"",r.paidAt?fmtAt(r.paidAt):"",r.checkedIn?"Oui":"Non",r.checkedAt?fmtAt(r.checkedAt):"",r.source==="sur_place"?"Sur place":"En ligne",r.status==="annulee"?"Annulée":"Active",fmtAt(r.createdAt),r.note]);
   const csv="﻿"+[H].concat(rows).map(x=>x.map(v=>{ v=String(v??""); return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }).join(";")).join("\r\n");
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})); a.download="inscriptions-"+new Date().toISOString().slice(0,10)+".csv"; document.body.appendChild(a); a.click(); a.remove();
 }
