@@ -118,7 +118,7 @@ async function mailBadge(ctx, r, b) {
 
 /* ---- Programme PDF généré par l'administration (stocké en morceaux base64, servi par GET /api?pdf=1) ---- */
 async function pdfMeta() { const v = await db().get(K.pdfMeta); return v ? (typeof v === 'string' ? JSON.parse(v) : v) : null; }
-const PDF_MAX_CHUNKS = 24, PDF_MAX_CHUNK = 1000000;
+const PDF_MAX_CHUNKS = 40, PDF_MAX_CHUNK = 800000;
 async function pdfUpload(a, uploadId, i, n, b64, info) {
   uploadId = String(uploadId || '').replace(/[^a-z0-9]/gi, '').slice(0, 24); i = +i; n = +n;
   if (!uploadId || !(n >= 1 && n <= PDF_MAX_CHUNKS) || !(i >= 0 && i < n)) fail('Envoi du PDF invalide.');

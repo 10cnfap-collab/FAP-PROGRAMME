@@ -498,7 +498,7 @@ function aApercu(){
       <label class="switch" style="font-weight:600"><input type="checkbox" id="pdf-public"${c.pdfPublic?" checked":""}> Visible par le public</label>
       <span class="small muted">${c.pdfPublic?"Le bouton « Programme PDF ⤓ » est affiché sur le programme public.":"Masqué : le public ne voit pas le PDF."}${m.source==="tout"&&c.pdfPublic?` <b style="color:var(--warn)">Attention : ce PDF contient des sessions non publiées.</b>`:""}</span>`
       :`<p class="small muted" style="margin:0">Aucun PDF généré pour l'instant.</p>`}
-     <div id="pdf-progress"></div></div>
+     <div id="pdf-progress">${pdfStatusHtml()}</div></div>
    <div class="card stack" style="gap:6px"><h3 style="font-size:16px">Aperçu public de tout le programme</h3><p class="small muted" style="margin:0">${S.pvAll?"Toutes les sessions actives et visibles, publiées ou non : les sessions non encore publiées sont incluses pour contrôle.":"Exactement ce que voit le public aujourd'hui."} Les filtres et vues fonctionnent comme sur le site public.</p></div>`;
   const save=S.pub; S.pub=S.pvPub; S.pvMode=true; let body=""; try{ body=viewPublic(); } finally{ S.pub=save; S.pvMode=false; }
   return card+`<div class="pvframe">${body}</div>`;
@@ -510,17 +510,22 @@ async function getPdfMake(){ if(_pdfmake) return _pdfmake;
   for(const B of SRC){ try{ if(!window.pdfMake||!window.pdfMake.createPdf) await loadScript(B+"pdfmake.min.js"); if(!(window.pdfMake.vfs&&Object.keys(window.pdfMake.vfs).length)) await loadScript(B+"vfs_fonts.js"); _pdfmake=window.pdfMake; return _pdfmake; }catch(e){ last=e; } }
   throw new Error("le générateur de PDF n'a pas pu être chargé (connexion internet ?). "+(last?last.message:"")); }
 async function imgData(url){ try{ const b=await (await fetch(url)).blob(); return await new Promise(ok=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=()=>ok(null); r.readAsDataURL(b); }); }catch(e){ return null; } }
-function pdfProgress(t){ const e=$("#pdf-progress"); if(e) e.innerHTML=t?`<div class="small muted">${esc(t)}</div>`:""; }
+function pdfProgress(t){ S.pdfStep=t||""; const e=$("#pdf-progress"); if(e) e.innerHTML=pdfStatusHtml(); }
+function pdfStatusHtml(){ return S.pdfErr?`<div class="notice crit"><b>Le PDF n'a pas été généré.</b> ${esc(S.pdfErr)}</div>`:S.pdfStep?`<div class="notice info">${esc(S.pdfStep)}</div>`:""; }
+const pdfErrMsg=m=>/Action inconnue/i.test(m)?"Le serveur ne connaît pas encore l'enregistrement du PDF : remplacez aussi le fichier api/index.js par celui de la v12 dans le dépôt GitHub, puis attendez la fin du redéploiement Vercel.":/trop volumineux|too large|413|Request Entity/i.test(m)?"Le PDF est trop volumineux pour la base : réessayez (envoi par morceaux plus petits).":m;
 async function generatePdf(){
-  const pub=S.pvAll?draftPub():S.pub; if(!pub||!pub.sessions.length){ toast(S.pvAll?"Aucune session dans le programme.":"Aucune session publiée : publiez le programme ou choisissez « Tout le programme »."); return; }
-  try{ pdfProgress("Préparation du PDF…"); const pm=await getPdfMake();
+  S.pdfErr="";
+  if(!S.pvAll){ try{ await loadPublic(); }catch(e){} }
+  const pub=S.pvAll?draftPub():S.pub; if(!pub||!pub.sessions.length){ S.pdfErr=S.pvAll?"Le programme ne contient aucune session active et visible.":"Aucune session n'est encore publiée sur le programme public. Publiez les sessions (Constructeur > « Publier les sessions validées »), ou choisissez « Tout le programme, y compris non publié » puis relancez."; pdfProgress(""); return; }
+  try{ pdfProgress("1/3 · Chargement du générateur de PDF…"); const pm=await getPdfMake(); pdfProgress("2/3 · Mise en page du programme ("+pub.sessions.length+" sessions)…");
     const logos={white:await imgData("assets/logo-fap-blanc.png"),sym:await imgData("assets/logo-fap-symbole.png")};
     const dd=buildPdfDoc(pub,logos);
     const b64=await new Promise((ok,ko)=>{ try{ pm.createPdf(dd).getBase64(ok); }catch(e){ ko(e); } });
-    const n=Math.ceil(b64.length/900000), id=Date.now().toString(36)+Math.random().toString(36).slice(2,8); let meta=null;
-    for(let i=0;i<n;i++){ pdfProgress(`Enregistrement du PDF… ${i+1} / ${n}`); meta=await api.pdfUpload(id,i,n,b64.slice(i*900000,(i+1)*900000),{source:S.pvAll?"tout":"publie",sessions:pub.sessions.filter(x=>x.type!=="break").length,title:pub.congress.name}); }
-    S.pdfMeta=meta; pdfProgress(""); render(); toast("PDF généré et enregistré"+(C().pdfPublic?" : il remplace la version publique.":". Cochez « Visible par le public » pour le publier."),7000);
-  }catch(err){ pdfProgress(""); toast("PDF : "+err.message,9000); }
+    const CH=700000, n=Math.ceil(b64.length/CH), id=Date.now().toString(36)+Math.random().toString(36).slice(2,8); let meta=null;
+    for(let i=0;i<n;i++){ pdfProgress(`3/3 · Enregistrement du PDF sur la plateforme… ${i+1} / ${n}`); meta=await api.pdfUpload(id,i,n,b64.slice(i*CH,(i+1)*CH),{source:S.pvAll?"tout":"publie",sessions:pub.sessions.filter(x=>x.type!=="break").length,title:pub.congress.name}); }
+    const chk=await api.pdfInfo(); if(!chk||!chk.id) throw new Error("le serveur n'a pas confirmé l'enregistrement du PDF.");
+    S.pdfMeta=chk; S.pdfStep=""; render(); toast("PDF généré et enregistré"+(C().pdfPublic?" : il remplace la version publique.":". Cochez « Visible par le public » pour le publier."),7000);
+  }catch(err){ S.pdfErr=pdfErrMsg(err.message||String(err)); pdfProgress(""); toast("PDF non généré : voir le message dans l'encadré.",6000); }
 }
 function demoPdfOpen(admin){ const m=S.pdfMeta||((S.pub&&S.pub.congress&&S.pub.congress.pdf)||null); api.pdfGetDemo().then(b64=>{ if(!b64){ toast("PDF indisponible."); return; } const bin=atob(b64), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); window.open(URL.createObjectURL(new Blob([u],{type:"application/pdf"})),"_blank"); }); }
 /* Document pdfmake à la charte FAP : bleu FAP #0e87ce, bleu marine #0a6aa6, or #C9A45C, Roboto. */
@@ -1390,7 +1395,7 @@ document.addEventListener("click",async e=>{
     case "login": { const name=$("#lg-name").value.trim(), pw=$("#lg-pw").value; if(!name){ $("#lg-err").innerHTML=`<div class="notice crit">Indiquez votre nom : il apparaîtra dans le journal des modifications.</div>`; return; }
       try{ const r=await api.login(pw,name); S.token=r.token; S.actor=r.name; ss.set("fapprog_auth",{token:r.token,name:r.name}); await reload(); }catch(err){ $("#lg-err").innerHTML=`<div class="notice crit">${esc(err.message)}</div>`; } break; }
     case "logout": S.token=null; S.data=null; ss.set("fapprog_auth",null); render(); break;
-    case "tab": S.tab=v; if(v==="apercu"){ try{ await loadPublic(); S.pdfMeta=await api.pdfInfo(); }catch(err){ toast(err.message); } } render(); window.scrollTo(0,0); break;
+    case "tab": S.tab=v; if(v==="apercu"){ S.pdfErr=""; try{ await loadPublic(); }catch(err){} try{ S.pdfMeta=await api.pdfInfo(); }catch(err){ S.pdfErr=pdfErrMsg(err.message); } } render(); window.scrollTo(0,0); break;
     case "day": S.day=v; render(); break;
     case "issues": S.issuesOpen=!S.issuesOpen; render(); break;
     case "edit": if(Date.now()-(S.justDragged||0)<400) return; closeAll(); openEditor(v); break;
