@@ -299,6 +299,7 @@ tr.clk{cursor:pointer} tr.clk:hover td{background:var(--grid)}
 .cm-mail{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:#fff}.cm-subj{font-weight:700;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:8px}.cm-body{font-size:14px;line-height:1.55;max-height:420px;overflow:auto;word-break:break-word}
 .cm-prog{height:10px;background:var(--grid);border-radius:99px;overflow:hidden}.cm-prog i{display:block;height:100%;background:var(--ok,#15803d);transition:width .3s}
 .cm-h{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--grid);padding-bottom:6px}
+.bk-sec>summary{cursor:pointer;padding:6px 0}.bk-row{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:10px;background:#fbfdff}
 .feetable{width:100%;border-collapse:collapse}.feetable th,.feetable td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}.feetable th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}.feetable td:not(:first-child),.feetable th:not(:first-child){text-align:right}
 .regtypes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.regtype{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-weight:600;background:var(--card,#fff)}.regtype:has(input:checked){border-color:var(--accent,#0a72b3);box-shadow:inset 0 0 0 1px var(--accent,#0a72b3);background:var(--tint,#e8f2fb)}.regtype input{accent-color:var(--accent,#0a72b3)}
 .badgecard{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;color:#111;max-width:560px;width:100%;box-shadow:0 2px 10px rgba(0,0,0,.06)}
@@ -417,6 +418,9 @@ if(LIVE){
   api.pdfDelete=async()=>{ ls.set("pdfmeta",null); ls.set("pdfdata",null); return true; };
   api.pdfGetDemo=async()=>ls.get("pdfdata");
   const _gp=api.getPublic; api.getPublic=async()=>{ const d=await _gp(); const m=ls.get("pdfmeta"); d.congress.pdf=d.congress.pdfPublic&&m?{at:m.at,size:m.size}:null; return d; };
+  api.imgPut=async(id,d)=>{ const m=ls.get("imgs")||{}; m[id]=d; ls.set("imgs",m); return true; };
+  api.imgGet=async ids=>{ const m=ls.get("imgs")||{}, o={}; (ids||[]).forEach(k=>{ if(m[k]) o[k]=m[k]; }); return o; };
+  api.imgDel=async id=>{ const m=ls.get("imgs")||{}; delete m[id]; ls.set("imgs",m); return true; };
   api.regMailSend=async items=>{ await new Promise(z=>setTimeout(z,250)); return items.map(x=>/echec/.test(x.to)?{to:x.to,ok:false,error:"Démonstration : échec simulé"}:{to:x.to,ok:true}); };
   api.regMailLog=async e=>{ const h=ls.get("mails")||[]; h.unshift(Object.assign({at:new Date().toISOString(),by:actor()},e)); ls.set("mails",h.slice(0,100)); return true; };
   api.regMailHistory=async()=>ls.get("mails")||[];
@@ -535,7 +539,9 @@ async function generatePdf(){
   const pub=S.pvAll?draftPub():S.pub; if(!pub||!pub.sessions.length){ S.pdfErr=S.pvAll?"Le programme ne contient aucune session active et visible.":"Aucune session n'est encore publiée sur le programme public. Publiez les sessions (Constructeur > « Publier les sessions validées »), ou choisissez « Tout le programme, y compris non publié » puis relancez."; pdfProgress(""); return; }
   try{ pdfProgress("1/3 · Chargement du générateur de PDF…"); const pm=await getPdfMake(); pdfProgress("2/3 · Mise en page du programme ("+pub.sessions.length+" sessions)…");
     const logos={white:await imgData("assets/logo-fap-blanc.png"),sym:await imgData("assets/logo-fap-symbole.png")};
-    const dd=buildPdfDoc(pub,logos);
+    const bk=P.cleanBooklet((S.data&&S.data.congress&&S.data.congress.booklet)||{}), ids=bkImgIds(bk); let imgs={};
+    if(ids.length){ pdfProgress("2/3 · Chargement des logos et photos…"); try{ imgs=await api.imgGet(ids); }catch(e){ imgs={}; } }
+    const dd=buildPdfDoc(pub,logos,bk,imgs);
     const b64=await new Promise((ok,ko)=>{ try{ pm.createPdf(dd).getBase64(ok); }catch(e){ ko(e); } });
     const CH=700000, n=Math.ceil(b64.length/CH), id=Date.now().toString(36)+Math.random().toString(36).slice(2,8); let meta=null;
     for(let i=0;i<n;i++){ pdfProgress(`3/3 · Enregistrement du PDF sur la plateforme… ${i+1} / ${n}`); meta=await api.pdfUpload(id,i,n,b64.slice(i*CH,(i+1)*CH),{source:S.pvAll?"tout":"publie",sessions:pub.sessions.filter(x=>x.type!=="break").length,title:pub.congress.name}); }
@@ -545,7 +551,7 @@ async function generatePdf(){
 }
 function demoPdfOpen(admin){ const m=S.pdfMeta||((S.pub&&S.pub.congress&&S.pub.congress.pdf)||null); api.pdfGetDemo().then(b64=>{ if(!b64){ toast("PDF indisponible."); return; } const bin=atob(b64), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); window.open(URL.createObjectURL(new Blob([u],{type:"application/pdf"})),"_blank"); }); }
 /* Document pdfmake à la charte FAP : bleu FAP #0e87ce, bleu marine #0a6aa6, or #C9A45C, Roboto. */
-function buildPdfDoc(pub,logos){
+function buildPdfDoc(pub,logos,bk,imgs){
   const c=pub.congress, FAP="#0e87ce", NAVY="#0a6aa6", GOLD="#C9A45C", INK="#14232f", MUTED="#566676", LINE="#d3e1ec", SOFT="#eef5fb";
   const TC={lectures:"#0a72b3",posters:"#2e7d4f",panel:"#6b3fa0",workshop:"#0f7f80",symposium:"#a8833a",ceremony:"#0b3a5c",break:"#7d8799"};
   const TT={lectures:"#dbecf8",posters:"#dcefe3",panel:"#ece3f7",workshop:"#d9f0f2",symposium:"#f7efdd",ceremony:"#d6e2ee",break:"#eef1f4"};
@@ -580,33 +586,31 @@ function buildPdfDoc(pub,logos){
   const thc={}; ses.filter(s=>s.type!=="break"&&s.theme).forEach(s=>thc[s.theme]=(thc[s.theme]||0)+1);
   const byTheme=Object.keys(thc).length?{table:{headerRows:1,widths:["*",60],body:[[th("Thématique"),th("Sessions")],...Object.entries(thc).sort((a,b)=>b[1]-a[1]).map(([t,n],i)=>[td(t,{fillColor:i%2?SOFT:null}),td(n,{alignment:"center",fillColor:i%2?SOFT:null})])]},layout:{hLineWidth:()=>0,vLineWidth:()=>0}}:null;
   const stats=[...H1("Le congrès en chiffres",true),tiles,{text:"Par format",fontSize:11.5,bold:true,color:FAP,margin:[0,0,0,4]},byType,{text:"Par journée",fontSize:11.5,bold:true,color:FAP,margin:[0,0,0,4]},byDay,...(byTheme?[{text:"Par thématique",fontSize:11.5,bold:true,color:FAP,margin:[0,0,0,4]},byTheme]:[])];
-  /* --- 2. Synopsis : une page par journée, salles en colonnes, heures en lignes --- */
+  /* --- 2. Synopsis : une page par journée (paysage A4), dessinée en positions absolues pour tenir sur UNE page ;
+         salles en colonnes, heures en lignes, texte centré en hauteur et en largeur dans chaque case --- */
   const synopsis=c.days.map((d,di)=>{ const L=ses.filter(s=>s.day===d.date); if(!L.length) return [];
-    const R=c.rooms, cut=[...new Set(L.flatMap(s=>[P.toMin(s.start),P.toMin(s.end)]))].sort((a,b)=>a-b);
-    const rows=[]; for(let i=0;i+1<cut.length;i++) rows.push([cut[i],cut[i+1]]);
-    const used=rows.map(()=>R.map(()=>false)), body=[[{text:"",fillColor:NAVY},...R.map(r=>({text:r.name,bold:true,color:"white",fillColor:NAVY,fontSize:8,alignment:"center",margin:[2,4,2,4]}))]];
-    /* Hauteurs : proportionnelles à la durée, sans descendre sous la place nécessaire au texte, ajustées pour tenir sur une page */
-    const colW=(842-72-30)/R.length, cpl=Math.max(14,Math.floor(colW/3.5)), need=rows.map(()=>10);
-    L.forEach(s=>{ const a=P.toMin(s.start), i0=rows.findIndex(([x])=>x===a); if(i0<0) return; const rs=Math.max(1,rows.filter(([x,y])=>x>=a&&y<=P.toMin(s.end)).length);
-      const mx=s.allRooms?200:(rs>1?90:58), w=s.allRooms?cpl*R.length:cpl, lines=Math.min(3,Math.ceil(Math.min(mx,String(s.title||tyL(s)).length)/w)), h=7.5+lines*7.6+(s.type==="posters"?7:0)+3.5;
-      for(let k=0;k<rs;k++) need[i0+k]=Math.max(need[i0+k],Math.ceil(h/rs)); });
-    const dur=rows.map(([x,y])=>y-x), budget=330, needSum=need.reduce((a,b)=>a+b,0), fz=needSum>budget?Math.max(.72,budget/needSum):1; if(fz<1) for(let i=0;i<need.length;i++) need[i]=Math.ceil(need[i]*fz); let lo=0, hi=5; for(let it=0;it<40;it++){ const k=(lo+hi)/2, t=rows.reduce((u,_,i)=>u+Math.max(need[i],dur[i]*k),0); if(t>budget) hi=k; else lo=k; }
-    const heights=[16,...rows.map((_,i)=>Math.floor(Math.max(need[i],dur[i]*lo)))];
-    const cell=(s,rs,cs)=>{ const short=(P.toMin(s.end)-P.toMin(s.start))<=25, n=(s.posters||[]).length, title=String(s.title||tyL(s));
-      const mx=cs>1?200:(rs>1?90:58);
-      return Object.assign({stack:[{text:[s.code?{text:s.code+"  ",bold:true,color:TC[s.type]||FAP}:"",{text:s.start+"–"+s.end,color:MUTED}],fontSize:5.8*fz,lineHeight:1},{text:title.length>mx?title.slice(0,mx-2).replace(/\s+\S*$/,"")+"…":title,bold:true,fontSize:6.6*fz,lineHeight:1.05,color:INK,margin:[0,1,0,0]},s.type==="posters"&&n?{text:n+" posters",fontSize:5.8*fz,color:TC.posters}:""],fillColor:TT[s.type]||SOFT,margin:[2.5,1.5,2.5,1.5]},rs>1?{rowSpan:rs}:{},cs>1?{colSpan:cs}:{}); };
-    rows.forEach(([a,b],ri_)=>{ const line=[{text:P.fromMin(a),bold:true,fontSize:7.2,color:NAVY,margin:[3,2,2,2]}];
-      const band=L.find(s=>s.allRooms&&P.toMin(s.start)<=a&&P.toMin(s.end)>=b);
-      if(band){ if(P.toMin(band.start)===a){ const rs=rows.filter(([x,y])=>x>=a&&y<=P.toMin(band.end)).length; for(let k=0;k<rs;k++) R.forEach((_,j)=>used[ri_+k][j]=true); line.push(Object.assign(cell(band,rs,R.length),{alignment:"center"}),...R.slice(1).map(()=>({}))); }
-        else line.push(...R.map(()=>({}))); body.push(line); return; }
-      R.forEach((r,j)=>{ if(used[ri_][j]){ line.push({}); return; }
-        const s=L.find(x=>!x.allRooms&&x.roomId===r.id&&P.toMin(x.start)===a);
-        if(s){ const rs=rows.filter(([x,y])=>x>=a&&y<=P.toMin(s.end)).length; for(let k=0;k<rs;k++) used[ri_+k][j]=true; line.push(cell(s,rs,1)); }
-        else line.push({text:"",fillColor:"white"}); });
-      body.push(line); });
-    return [Object.assign(dayBand(d,di,"Synopsis · "+L.filter(s=>s.type!=="break").length+" sessions"),{pageBreak:"before",pageOrientation:"landscape"}),
-      {table:{headerRows:1,dontBreakRows:true,widths:[30,...R.map(()=>"*")],heights,body},layout:{hLineWidth:()=>.6,vLineWidth:()=>.6,hLineColor:()=>"white",vLineColor:()=>"white",paddingTop:()=>0,paddingBottom:()=>0,paddingLeft:()=>0,paddingRight:()=>0}},
-      {columns:types.map(k=>({width:"auto",text:[{text:"    ",background:TT[k]},{text:"  "+((P.TYPES[k]||{}).label||k),color:MUTED}],fontSize:7.5,margin:[0,6,10,0]}))}]; }).flat();
+    const R=c.rooms, cuts=[...new Set(L.flatMap(s=>[P.toMin(s.start),P.toMin(s.end)]))].sort((a,b)=>a-b);
+    const rows=[]; for(let i=0;i+1<cuts.length;i++) rows.push([cuts[i],cuts[i+1]]);
+    const X0=36, W=841.89-72, TCW=36, GAP=1.6, cw=(W-TCW)/R.length, Y0=54, BANDH=30, HY=Y0+BANDH+6, HH=18, GY=HY+HH+GAP, LEGY=530, budget=LEGY-8-GY-rows.length*GAP;
+    const span=s=>{ const a=P.toMin(s.start), i0=rows.findIndex(([x])=>x===a); return {i0,rs:Math.max(1,rows.filter(([x,y])=>x>=a&&y<=P.toMin(s.end)).length)}; };
+    const titleOf=(s,cs,rs)=>{ const t=String(s.title||tyL(s)), mx=cs>1?220:(rs>1?120:80); return t.length>mx?t.slice(0,mx-2).replace(/\s+\S*$/,"")+"…":t; };
+    const est=(s,fz,cs,rs)=>{ const w=Math.max(8,Math.floor((cw*cs-GAP-8)/(3.5*fz))), lines=Math.min(cs>1?2:4,Math.ceil(titleOf(s,cs,rs).length/w)); return 5.8*fz*1.2+lines*6.8*fz*1.17+(s.type==="posters"&&(s.posters||[]).length?5.8*fz*1.2:0)+5; };
+    const needAt=fz=>{ const need=rows.map(()=>8*fz+3); L.forEach(s=>{ const {i0,rs}=span(s); if(i0<0) return; const h=est(s,fz,s.allRooms?R.length:1,rs)+(rs-1)*0; for(let k=0;k<rs;k++) need[i0+k]=Math.max(need[i0+k],(h-(rs-1)*GAP)/rs); }); return need; };
+    let fz=1, need=needAt(1); while(fz>.5&&need.reduce((a,b)=>a+b,0)>budget){ fz=+(fz-.02).toFixed(2); need=needAt(fz); }
+    const dur=rows.map(([x,y])=>y-x); let lo=0, hi=8; for(let it=0;it<40;it++){ const k=(lo+hi)/2, t=rows.reduce((u,_,i)=>u+Math.max(need[i],dur[i]*k),0); if(t>budget) hi=k; else lo=k; }
+    const rh=rows.map((_,i)=>Math.max(need[i],dur[i]*lo)), ry=[]; rh.reduce((y,h,i)=>{ ry[i]=y; return y+h+GAP; },GY);
+    const box=(x,y,w,h,fill,content,alignV)=>({absolutePosition:{x,y},table:{widths:[w],heights:[h],body:[[Object.assign({fillColor:fill},content)]]},layout:{hLineWidth:()=>0,vLineWidth:()=>0,paddingLeft:()=>0,paddingRight:()=>0,paddingTop:()=>0,paddingBottom:()=>0}});
+    const out=[{text:"",pageBreak:"before",pageOrientation:"landscape"},
+      box(X0,Y0,W,BANDH,NAVY,{text:[{text:dayName(d,di).toUpperCase()+"   ",color:GOLD,bold:true,fontSize:10,characterSpacing:1},{text:fmtDay(d.date),color:"white",bold:true,fontSize:14},{text:"   Synopsis · "+L.filter(s=>s.type!=="break").length+" sessions",color:"#dcefff",fontSize:9}],margin:[10,7,10,0]}),
+      ...R.map((r,j)=>box(X0+TCW+j*cw,HY,cw-GAP,HH,NAVY,{text:r.name,bold:true,color:"white",fontSize:8,alignment:"center",margin:[2,4.6,2,0],noWrap:false}))];
+    /* lignes horaires */
+    out.push({absolutePosition:{x:0,y:0},canvas:rows.map((_,i)=>({type:"line",x1:X0,y1:ry[i]-GAP/2,x2:X0+W,y2:ry[i]-GAP/2,lineWidth:.5,lineColor:"#e4edf4"}))});
+    rows.forEach(([a],i)=>out.push(box(X0,ry[i],TCW-3,rh[i],null,{text:P.fromMin(a),bold:true,fontSize:7.2*Math.max(fz,.8),color:NAVY,alignment:"center",margin:[0,Math.max(0,(rh[i]-8.5)/2),0,0]})));
+    L.forEach(s=>{ const {i0,rs}=span(s); if(i0<0) return; const cs=s.allRooms?R.length:1, j=s.allRooms?0:R.findIndex(r=>r.id===s.roomId); if(j<0) return;
+      const h=ry[i0+rs-1]+rh[i0+rs-1]-ry[i0], e=est(s,fz,cs,rs), n=(s.posters||[]).length;
+      out.push(box(X0+TCW+j*cw,ry[i0],cw*cs-GAP,h,TT[s.type]||SOFT,{stack:[{text:[s.code?{text:s.code+"  ",bold:true,color:TC[s.type]||FAP}:"",{text:s.start+"–"+s.end,color:MUTED}],fontSize:5.8*fz,lineHeight:1.2},{text:titleOf(s,cs,rs),bold:true,fontSize:6.8*fz,lineHeight:1.17,color:INK},s.type==="posters"&&n?{text:n+" posters",fontSize:5.8*fz,lineHeight:1.2,color:TC.posters}:""],alignment:"center",margin:[4,Math.max(1,(h-e)/2+2),4,0]})); });
+    out.push({absolutePosition:{x:X0,y:LEGY},columns:types.map(k=>({width:"auto",text:[{text:"    ",background:TT[k]},{text:"  "+((P.TYPES[k]||{}).label||k),color:MUTED}],fontSize:7.5,margin:[0,0,12,0]}))});
+    return out; }).flat();
   /* --- Blocs de session détaillés --- */
   const block=s=>{ const col=TC[s.type]||FAP;
     if(s.type==="break") return {table:{widths:["*"],body:[[{text:[{text:s.start+"–"+s.end+"   ",bold:true},s.title||tyL(s),s.allRooms?"":"  ·  "+rn(s.roomId)],fontSize:8.5,color:MUTED,fillColor:"#f1f4f7",margin:[8,3,8,3]}]]},layout:"noBorders",margin:[0,0,0,6]};
@@ -619,34 +623,64 @@ function buildPdfDoc(pub,logos){
     if(s.posters&&s.posters.length) st.push({margin:[0,5,0,0],table:{headerRows:1,widths:[40,52,"*"],body:[[{text:"PANNEAU",fontSize:7,bold:true,color:MUTED},{text:"RÉF.",fontSize:7,bold:true,color:MUTED},{text:"POSTER · PRÉSENTATEUR",fontSize:7,bold:true,color:MUTED}],...s.posters.map(l=>[{text:l.board||"",fontSize:8,bold:true,color:col},{text:l.ref||"",fontSize:7.5,color:MUTED},{stack:[{text:l.title||"",fontSize:8.5,bold:true,color:INK},l.presenter?{text:who(l.presenter),fontSize:8}:""]}])]},layout:{hLineWidth:(i)=>i===0?0:.4,vLineWidth:()=>0,hLineColor:()=>LINE,paddingTop:()=>2,paddingBottom:()=>2,paddingLeft:()=>0}});
     const long=(s.posters||[]).length>10;
     return {table:{widths:[4,"*"],dontBreakRows:!long,body:[[{text:"",fillColor:col},{stack:st,margin:[9,6,8,7],fillColor:"white"}]]},layout:{hLineWidth:()=>.6,vLineWidth:(i)=>i===0?0:.6,hLineColor:()=>LINE,vLineColor:()=>LINE,paddingLeft:()=>0,paddingRight:()=>0,paddingTop:()=>0,paddingBottom:()=>0},margin:[0,0,0,7],unbreakable:!long}; };
-  const section=(title,filter,orientFirst)=>{ const out=[]; let first=true;
-    c.days.forEach((d,di)=>{ const L=ses.filter(s=>s.day===d.date&&filter(s)); if(!L.length) return;
-      if(first){ out.push(...H1(title,true,orientFirst)); first=false; } else out.push(Object.assign({text:""},{pageBreak:"before"}));
-      out.push(dayBand(d,di,L.length+" session"+(L.length>1?"s":"")),...L.map(block)); });
-    return out; };
-  const orals=section("Communications orales et sessions scientifiques",s=>s.type!=="posters","portrait");
-  const posters=section("Sessions posters",isPoster);
+  /* --- Programme détaillé : une page = une demi-journée dans une salle (J1 matin : chaque salle, puis J1 après-midi, puis J2…) ; posters à la fin, une session par page --- */
+  const NOON=13*60, half=s=>P.toMin(s.start)<NOON?"Matin":"Après-midi", mainRoom=(c.rooms.find(r=>r.main)||c.rooms[0]||{}).id;
+  const roomBand=(d,di,room,hl,n)=>({table:{widths:[5,"*","auto"],body:[[{text:"",fillColor:GOLD},{stack:[{text:room,fontSize:17,bold:true,color:NAVY},{text:dayName(d,di)+" · "+fmtDay(d.date)+" · "+hl,fontSize:9.5,color:MUTED,margin:[0,1,0,0]}],margin:[10,6,6,6],fillColor:SOFT},{text:hl.toUpperCase(),noWrap:true,fontSize:9,bold:true,color:"white",fillColor:hl==="Matin"?FAP:NAVY,characterSpacing:1,margin:[10,14,10,0]}]]},layout:"noBorders",margin:[0,0,0,10]});
+  const orals=[]; let firstO=true;
+  c.days.forEach((d,di)=>["Matin","Après-midi"].forEach(hl=>c.rooms.forEach(r=>{
+    const L=ses.filter(s=>s.day===d.date&&isOral(s)&&half(s)===hl&&(s.allRooms?r.id===mainRoom:s.roomId===r.id)); if(!L.length) return;
+    if(firstO){ orals.push(...H1("Programme détaillé",true,"portrait"),{text:"Une page par salle et par demi-journée.",fontSize:8.5,color:MUTED,margin:[0,-4,0,8]}); firstO=false; } else orals.push({text:"",pageBreak:"before"});
+    orals.push(roomBand(d,di,r.name,hl,L.length),...L.map(block)); })));
+  const posters=[]; let firstP=true;
+  c.days.forEach((d,di)=>ses.filter(s=>s.day===d.date&&isPoster(s)).forEach(s=>{
+    if(firstP){ posters.push(...H1("Sessions posters",true,"portrait")); firstP=false; } else posters.push({text:"",pageBreak:"before"});
+    posters.push(roomBand(d,di,s.allRooms?"Espace posters":rn(s.roomId)||"Espace posters",half(s),1),block(s)); }));
   /* --- Liste des participants (intervenants, modérateurs, présentateurs) --- */
   const plist=Object.values(people).map(x=>Object.assign(x,splitName(x.p))).sort((a,b)=>a.last.localeCompare(b.last,"fr",{sensitivity:"base"})||a.first.localeCompare(b.first,"fr",{sensitivity:"base"}));
   const roleOrder=["Modérateur","Orateur","Poster","Panéliste","Animateur","Formateur","Intervenant","Orateur (symposium)"];
-  const partTable=plist.length?{table:{headerRows:1,widths:[16,"*","*",120],body:[[th("N°"),th("Prénom NOM"),th("Établissement"),th("Rôle · sessions")],...plist.map((x,i)=>{ const f=i%2?SOFT:null;
-      return [td(i+1,{fontSize:7.5,color:MUTED,fillColor:f}),td("",{text:[{text:x.first+" "},{text:String(x.last).toUpperCase(),bold:true}],fontSize:8.5,fillColor:f}),td(x.p.institution||"",{fontSize:7.8,color:MUTED,fillColor:f}),td("",{text:[{text:[...x.roles].sort((a,b)=>roleOrder.indexOf(a)-roleOrder.indexOf(b)).join(", ")+"  ",fontSize:7.5},{text:[...x.refs].join(", "),bold:true,color:FAP,fontSize:7.5}],fillColor:f})]; })]},layout:{hLineWidth:()=>0,vLineWidth:()=>0}}:{text:"Aucun participant nommé.",color:MUTED};
+  const partTable=plist.length?{table:{headerRows:1,widths:[26,"*","*",120],body:[[th("N°"),th("Prénom NOM"),th("Établissement"),th("Rôle · sessions")],...plist.map((x,i)=>{ const f=i%2?SOFT:null;
+      return [td(i+1,{fontSize:7.5,color:MUTED,fillColor:f,alignment:"right",noWrap:true}),td("",{text:[{text:x.first+" "},{text:String(x.last).toUpperCase(),bold:true}],fontSize:8.5,fillColor:f}),td(x.p.institution||"",{fontSize:7.8,color:MUTED,fillColor:f}),td("",{text:[{text:[...x.roles].sort((a,b)=>roleOrder.indexOf(a)-roleOrder.indexOf(b)).join(", ")+"  ",fontSize:7.5},{text:[...x.refs].join(", "),bold:true,color:FAP,fontSize:7.5}],fillColor:f})]; })]},layout:{hLineWidth:()=>0,vLineWidth:()=>0}}:{text:"Aucun participant nommé.",color:MUTED};
   const participants=[...H1("Liste des participants",true),{text:plist.length+" intervenants, modérateurs et présentateurs de posters, par ordre alphabétique du nom (sans titre).",fontSize:8.5,color:MUTED,margin:[0,0,0,8]},partTable];
-  const cover=[{stack:[logos.white?{image:logos.white,width:150,margin:[0,0,0,34]}:{text:"FAP",fontSize:40,bold:true,color:"white"},
+  /* --- Page de garde : haut patronage, logo FAP, intitulé, dates --- */
+  const BK=bk||{}, IM=imgs||{}, PAT=(BK.patronage||[]).filter(x=>x.name||IM[x.img]), hasPat=PAT.length>0, PH=hasPat?178:0;
+  const patBlock=hasPat?[{absolutePosition:{x:36,y:24},stack:[{text:(BK.patronageLabel||"Sous le haut patronage de").toUpperCase(),alignment:"center",fontSize:9,bold:true,color:GOLD,characterSpacing:2,margin:[0,0,0,10]},
+      {columns:[{width:"*",text:""},...PAT.map(x=>({width:Math.min(200,Math.floor(500/PAT.length)),stack:[IM[x.img]?{image:IM[x.img],fit:[105,78],alignment:"center"}:{text:"",margin:[0,0,0,0]},{text:x.name,alignment:"center",fontSize:9,bold:true,color:NAVY,lineHeight:1.1,margin:[4,6,4,0]}]})),{width:"*",text:""}],columnGap:8}],width:523}]:[];
+  const cover=[...patBlock,{stack:[logos.white?{image:logos.white,width:hasPat?120:150,margin:[0,0,0,hasPat?20:34]}:{text:"FAP",fontSize:40,bold:true,color:"white"},
       {text:"PROGRAMME SCIENTIFIQUE OFFICIEL",color:GOLD,bold:true,fontSize:11,characterSpacing:2},
-      {text:c.name,color:"white",bold:true,fontSize:30,lineHeight:1.1,margin:[0,10,0,14]},
+      {text:c.name,color:"white",bold:true,fontSize:hasPat?27:30,lineHeight:1.1,margin:[0,10,0,14]},
       {canvas:[{type:"rect",x:0,y:0,w:90,h:4,color:GOLD}]},
       {text:range,color:"white",fontSize:16,bold:true,margin:[0,16,0,2]},{text:[c.venue,c.city].filter(Boolean).join(", "),color:"#dcefff",fontSize:12.5},
-      {text:`${nSes} sessions · ${lectureItems} communications orales · ${posterItems} posters`,color:"#dcefff",fontSize:10.5,margin:[0,22,0,0]},
-      {text:"Fédération Algérienne de Pharmacie",color:"white",bold:true,fontSize:13,margin:[0,150,0,4]},
-      {text:"Version du "+fmtAt(pub.generatedAt)+" · programme susceptible d'évoluer",color:"#cfe6f7",fontSize:9}],margin:[20,130,20,0]}];
+      {text:`${nSes} sessions · ${lectureItems} communications orales · ${posterItems} posters`,color:"#dcefff",fontSize:10.5,margin:[0,18,0,0]}],margin:[20,hasPat?PH+10:130,20,0]},
+    {absolutePosition:{x:56,y:752},stack:[{text:"Fédération Algérienne de Pharmacie",color:"white",bold:true,fontSize:13,margin:[0,0,0,4]},{text:"Version du "+fmtAt(pub.generatedAt)+" · programme susceptible d'évoluer",color:"#cfe6f7",fontSize:9}]}];
+  /* --- Mot du président --- */
+  const PR=BK.president||{}, prText=String(PR.text||"").trim();
+  const president=PR.show!==false&&prText?[...H1(PR.heading||"Mot du Président",true,"portrait"),
+    {columns:[IM[PR.photo]?{width:110,image:IM[PR.photo],fit:[110,140]}:{width:0,text:""},{width:"*",stack:[{text:PR.name||"",fontSize:15,bold:true,color:NAVY},{text:PR.role||"",fontSize:10,color:MUTED,margin:[0,2,0,0]},{canvas:[{type:"rect",x:0,y:0,w:40,h:2,color:GOLD}],margin:[0,8,0,0]}],margin:[IM[PR.photo]?16:0,IM[PR.photo]?40:0,0,0]}],margin:[0,4,0,16]},
+    ...prText.split(/\n\s*\n/).map(par=>({text:par.replace(/\n/g," ").trim(),fontSize:10.5,lineHeight:1.45,alignment:"justify",margin:[0,0,0,9]})),
+    {stack:[{text:PR.name||"",bold:true,fontSize:10.5,color:NAVY},{text:PR.role||"",fontSize:9,color:MUTED}],alignment:"right",margin:[0,10,0,0]}]:[];
+  /* --- Bureau et comités --- */
+  const GR=(BK.groups||[]).filter(g=>String(g.lines||"").trim());
+  const grpBlock=g=>{ const L=String(g.lines).split("\n").map(x=>x.trim()).filter(Boolean).map(x=>{ const m=x.match(/^([^:]{2,60}?)\s*[:–—]\s*(.+)$/); return m?{role:m[1].trim(),name:m[2].trim()}:{role:"",name:x}; });
+    const withRole=L.some(x=>x.role), head=[{text:g.title||"",fontSize:12.5,bold:true,color:FAP,margin:[0,0,0,2]},{canvas:[{type:"rect",x:0,y:0,w:40,h:2,color:GOLD}],margin:[0,0,0,7]}];
+    if(withRole) return {stack:[...head,{table:{widths:[150,"*"],body:L.map((x,i)=>[{text:x.role,fontSize:9,color:MUTED,fillColor:i%2?SOFT:null,margin:[4,3,4,3]},{text:x.name,fontSize:10,bold:true,color:INK,fillColor:i%2?SOFT:null,margin:[4,3,4,3]}])},layout:"noBorders"}],margin:[0,0,0,16],unbreakable:L.length<30};
+    const nc=L.length>24?3:L.length>8?2:1, per=Math.ceil(L.length/nc);
+    return {stack:[...head,{columns:Array.from({length:nc},(_,k)=>({width:"*",stack:L.slice(k*per,(k+1)*per).map(x=>({text:x.name,fontSize:9.8,margin:[0,1.5,0,1.5]}))})),columnGap:14}],margin:[0,0,0,16]}; };
+  const groups=GR.length?[...H1(GR.length===1?(GR[0].title||"Comité d'organisation"):"Bureau et comités",true,"portrait"),...(GR.length===1?[grpBlock(Object.assign({},GR[0],{title:""}))]:GR.map(grpBlock))]:[];
+  /* --- Sponsors : un bloc par palier, du plus grand logo (haut) au plus petit (bas) --- */
+  const TI=(BK.tiers||[]).slice().sort((a,b)=>b.size-a.size), SP=(BK.sponsors||[]).filter(x=>x.name||IM[x.img]);
+  const tierOf=x=>TI.find(t=>t.id===x.tier)||TI[TI.length-1]||{id:"",name:"Partenaires",size:80};
+  const spTiers=(TI.length?TI:[{id:"",name:"Partenaires",size:80}]).map(t=>({t,L:SP.filter(x=>tierOf(x).id===t.id)})).filter(x=>x.L.length);
+  const sponsors=spTiers.length?[...H1(BK.sponsorsTitle||"Nos partenaires",true,"portrait"),{text:"Le congrès remercie ses partenaires pour leur soutien.",fontSize:9,color:MUTED,margin:[0,-4,0,12]},
+    ...spTiers.map(({t,L})=>{ const W=523, gap=14, per=Math.max(1,Math.floor((W+gap)/(t.size+gap))), rowsT=[]; for(let i=0;i<L.length;i+=per) rowsT.push(L.slice(i,i+per));
+      return {stack:[{columns:[{width:"*",canvas:[{type:"line",x1:0,y1:6,x2:200,y2:6,lineWidth:.6,lineColor:LINE}]},{width:"auto",text:t.name.toUpperCase(),fontSize:9.5+Math.min(4,t.size/60),bold:true,color:GOLD,characterSpacing:2,margin:[10,0,10,0]},{width:"*",canvas:[{type:"line",x1:0,y1:6,x2:200,y2:6,lineWidth:.6,lineColor:LINE}]}],margin:[0,4,0,10]},
+        ...rowsT.map(row=>({columns:[{width:"*",text:""},...row.map(x=>({width:t.size,stack:[IM[x.img]?{image:IM[x.img],fit:[t.size,Math.round(t.size*.62)],alignment:"center"}:{text:x.name,alignment:"center",bold:true,color:NAVY,fontSize:Math.max(9,Math.min(16,t.size/9)),margin:[0,t.size*.2,0,t.size*.2]},IM[x.img]&&x.name?{text:x.name,alignment:"center",fontSize:7,color:MUTED,margin:[0,3,0,0]}:""]})),{width:"*",text:""}],columnGap:gap,margin:[0,0,0,12]}))],unbreakable:true,margin:[0,0,0,10]}; })]:[];
   return {pageSize:"A4",pageMargins:[36,66,36,50],info:{title:c.name+" — Programme scientifique",author:"Fédération Algérienne de Pharmacie",subject:"Programme scientifique"},
     defaultStyle:{font:"Roboto",fontSize:9.5,color:INK,lineHeight:1.18},
-    background:(page,size)=>page===1?{canvas:[{type:"rect",x:0,y:0,w:size.width,h:size.height,color:FAP},{type:"rect",x:0,y:560,w:size.width,h:size.height-560,color:NAVY},{type:"rect",x:0,y:556,w:size.width,h:4,color:GOLD}]}:null,
+    background:(page,size)=>page===1?{canvas:[{type:"rect",x:0,y:0,w:size.width,h:size.height,color:FAP},...(PH?[{type:"rect",x:0,y:0,w:size.width,h:PH,color:"white"},{type:"rect",x:0,y:PH,w:size.width,h:4,color:GOLD}]:[]),{type:"rect",x:0,y:730,w:size.width,h:size.height-730,color:NAVY},{type:"rect",x:0,y:726,w:size.width,h:4,color:GOLD}]}:null,
     header:(cur,total,size)=>cur===1?null:{stack:[{canvas:[{type:"rect",x:0,y:0,w:size.width,h:40,color:FAP},{type:"rect",x:0,y:40,w:size.width,h:2.5,color:GOLD}]},
       {columns:[logos.white?{image:logos.white,height:24,width:66}:{text:"FAP",color:"white",bold:true},{text:c.short||c.name,color:"white",bold:true,fontSize:11,margin:[10,6,0,0]},{text:"PROGRAMME SCIENTIFIQUE",color:"white",fontSize:8,bold:true,characterSpacing:1.2,alignment:"right",margin:[0,8,0,0]}],margin:[36,-34,36,0]}]},
     footer:(cur,total)=>cur===1?null:{columns:[{text:"Fédération Algérienne de Pharmacie · "+(c.short||c.name),fontSize:7.5,color:MUTED},{text:cur+" / "+total,alignment:"right",fontSize:8,bold:true,color:NAVY}],margin:[36,18,36,0]},
-    content:[...cover,...stats,...synopsis,...orals,...posters,...participants,{text:"Heures de "+(c.city||"")+" ("+(c.timezone||"")+").",fontSize:7.5,color:MUTED,margin:[0,14,0,0]}]};
+    content:[...cover,...president,...groups,...stats,...synopsis,...orals,...posters,...participants,{text:"Horaires indiqués à l'heure "+(c.city?"d'"+c.city:"locale")+" ("+(c.timezone||"")+").",fontSize:7.5,color:MUTED,margin:[0,14,0,0]},...sponsors]};
 }
 /* ---- Programme complet imprimable / PDF ---- */
 function printProgramme(){
@@ -1054,10 +1088,76 @@ function aAudit(){
 }
 
 /* ---- Configuration ---- */
+/* ===================== Livret PDF : patronage, mot du président, bureau/comités, sponsors ===================== */
+const BK_DEF=()=>({patronageLabel:"Sous le haut patronage de",patronage:[{name:"Ministère de l'Industrie Pharmaceutique",img:""},{name:"Ministère de la Santé",img:""}],
+  president:{show:true,heading:"Mot du Président",name:"",role:"Président de la Fédération Algérienne de Pharmacie",photo:"",text:""},
+  groups:[{title:"Bureau de la Fédération Algérienne de Pharmacie",lines:""},{title:"Comité d'organisation",lines:""}],
+  tiers:[{id:"platine",name:"Platine",size:170},{id:"or",name:"Or",size:130},{id:"argent",name:"Argent",size:100},{id:"bronze",name:"Bronze",size:75},{id:"partenaire",name:"Partenaire",size:60}],
+  sponsors:[],sponsorsTitle:"Nos partenaires"});
+function bkImgIds(b){ return [...new Set([...(b.patronage||[]).map(x=>x.img),(b.president||{}).photo,...(b.sponsors||[]).map(x=>x.img)].filter(Boolean))]; }
+function bkState(){ if(!S.bk){ const saved=(S.data&&S.data.congress&&S.data.congress.booklet); S.bk=clone(saved&&Object.keys(saved).length?Object.assign(BK_DEF(),saved,{president:Object.assign(BK_DEF().president,saved.president||{})}):BK_DEF()); if(!S.bk.tiers.length) S.bk.tiers=BK_DEF().tiers; S.bkDirty=false; } return S.bk; }
+const bkGet=(o,p)=>p.split(".").reduce((x,k)=>x==null?x:x[k],o);
+function bkSet(o,p,v){ const k=p.split("."), last=k.pop(); const t=k.reduce((x,y)=>x[y],o); t[last]=v; }
+S.img=S.img||{};
+async function bkLoadImgs(){ const need=bkImgIds(bkState()).filter(id=>!(id in S.img)); if(!need.length) return; need.forEach(id=>S.img[id]=null); try{ Object.assign(S.img,await api.imgGet(need)); }catch(e){} if(S.mode==="admin"&&S.tab==="config") render(); }
+const bkThumb=(id,h)=>id?(S.img[id]?`<img src="${S.img[id]}" alt="" style="height:${h||48}px;max-width:${(h||48)*3}px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:6px;padding:3px">`:`<span class="tiny muted">chargement…</span>`):`<span class="tiny muted">aucune image</span>`;
+const bkImgCtl=(path,h)=>{ const id=bkGet(bkState(),path); return `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">${bkThumb(id,h)}<label class="btn subtle sm" style="cursor:pointer">${id?"Changer":"Choisir une image"}<input type="file" accept="image/png,image/jpeg,image/webp" data-bkimg="${path}" hidden></label>${id?`<button class="btn subtle sm" data-act="bkimgdel" data-v="${path}">Retirer</button>`:""}</div>`; };
+/* Image → PNG (logos avec transparence) ou JPEG, côté plus long limité, poids < 400 Ko */
+function bkCompress(file,max){ return new Promise((ok,ko)=>{ const fr=new FileReader(); fr.onerror=()=>ko(new Error("Lecture du fichier impossible.")); fr.onload=()=>{ const im=new Image(); im.onerror=()=>ko(new Error("Ce fichier n'est pas une image lisible.")); im.onload=()=>{
+  let m=max; for(let tr=0;tr<6;tr++){ const k=Math.min(1,m/Math.max(im.width,im.height)), w=Math.max(1,Math.round(im.width*k)), h=Math.max(1,Math.round(im.height*k)), cv=document.createElement("canvas"); cv.width=w; cv.height=h; const x=cv.getContext("2d"); x.drawImage(im,0,0,w,h);
+    let d=cv.toDataURL("image/png"); if(d.length>380000){ const cj=document.createElement("canvas"); cj.width=w; cj.height=h; const y=cj.getContext("2d"); y.fillStyle="#fff"; y.fillRect(0,0,w,h); y.drawImage(im,0,0,w,h); d=cj.toDataURL("image/jpeg",.86); }
+    if(d.length<=400000) return ok(d); m=Math.round(m*.75); } ko(new Error("Image trop lourde.")); }; im.src=fr.result; }; fr.readAsDataURL(file); }); }
+function aBooklet(){
+  const b=bkState(); bkLoadImgs();
+  const inp=(path,lbl,o={})=>`<div${o.wide?' style="grid-column:1/-1"':""}><label class="lbl">${esc(lbl)}</label>${o.ta?`<textarea class="ta" data-bk="${path}" rows="${o.ta}" placeholder="${esc(o.ph||"")}">${esc(bkGet(b,path)||"")}</textarea>`:`<input class="in" data-bk="${path}" ${o.type?`type="${o.type}"`:""} value="${esc(bkGet(b,path)??"")}" placeholder="${esc(o.ph||"")}">`}</div>`;
+  const tierSel=(path)=>`<select class="sel" data-bk="${path}">${b.tiers.slice().sort((x,y)=>y.size-x.size).map(t=>`<option value="${esc(t.id)}"${bkGet(b,path)===t.id?" selected":""}>${esc(t.name)}</option>`).join("")}</select>`;
+  return `<div class="card stack" id="bk-card"><div class="row" style="flex-wrap:wrap;gap:8px"><div><h3 style="font-size:16px;margin:0">Livret PDF du programme</h3><p class="small muted" style="margin:2px 0 0">Page de garde (haut patronage), mot du président, bureau et comités, page des sponsors. Pris en compte à la prochaine génération du PDF (onglet « Aperçu & PDF »).</p></div><span class="spacer"></span>
+     ${S.bkDirty?`<span class="pill" style="background:var(--warn-soft);color:var(--warn)">Modifications non enregistrées</span>`:""}<button class="btn" data-act="bksave">Enregistrer le livret</button></div>
+   <details class="bk-sec" data-bksec="1"${(S.bkOpen&&1 in S.bkOpen?S.bkOpen[1]:true)?" open":""}><summary><b>1. Page de garde · haut patronage</b> <span class="small muted">· ${b.patronage.length} institution(s)</span></summary><div class="stack" style="margin-top:10px">
+     <div class="fgrid">${inp("patronageLabel","Mention au-dessus des logos",{ph:"Sous le haut patronage de"})}</div>
+     ${b.patronage.map((x,i)=>`<div class="bk-row"><div class="fgrid" style="flex:1">${inp(`patronage.${i}.name`,"Institution",{ph:"Ministère de …"})}<div><label class="lbl">Logo</label>${bkImgCtl(`patronage.${i}.img`,44)}</div></div><button class="btn subtle sm" data-act="bkdel" data-v="patronage.${i}" aria-label="Supprimer">✕</button></div>`).join("")}
+     ${b.patronage.length<6?`<button class="btn subtle sm" data-act="bkadd" data-v="patronage">+ Ajouter une institution</button>`:""}</div></details>
+   <details class="bk-sec" data-bksec="2"${(S.bkOpen&&2 in S.bkOpen?S.bkOpen[2]:false)?" open":""}><summary><b>2. Mot du président</b> <span class="small muted">· ${String(b.president.text||"").trim()?"rédigé":"vide (page non imprimée)"}</span></summary><div class="stack" style="margin-top:10px">
+     <label class="switch"><input type="checkbox" data-bk="president.show"${b.president.show!==false?" checked":""}> Imprimer cette page</label>
+     <div class="fgrid">${inp("president.heading","Titre de la page",{ph:"Mot du Président"})}${inp("president.name","Nom (signature)",{ph:"Pr …"})}${inp("president.role","Qualité",{ph:"Président de la FAP"})}<div><label class="lbl">Photo (facultative)</label>${bkImgCtl("president.photo",60)}</div></div>
+     ${inp("president.text","Texte (laissez une ligne vide entre deux paragraphes)",{ta:12,wide:true})}</div></details>
+   <details class="bk-sec" data-bksec="3"${(S.bkOpen&&3 in S.bkOpen?S.bkOpen[3]:false)?" open":""}><summary><b>3. Bureau et comités</b> <span class="small muted">· ${b.groups.length} liste(s)</span></summary><div class="stack" style="margin-top:10px">
+     <p class="tiny muted" style="margin:0">Une personne par ligne. Écrivez « Fonction : Prénom NOM » pour afficher la fonction (ex. « Président : Pr Ali BENALI »), ou seulement le nom.</p>
+     ${b.groups.map((g,i)=>`<div class="bk-row"><div class="stack" style="flex:1;gap:6px">${inp(`groups.${i}.title`,"Titre de la liste",{ph:"Comité d'organisation"})}${inp(`groups.${i}.lines`,"Membres",{ta:7,ph:"Président : Pr …\nVice-président : Dr …"})}</div><button class="btn subtle sm" data-act="bkdel" data-v="groups.${i}" aria-label="Supprimer">✕</button></div>`).join("")}
+     ${b.groups.length<6?`<button class="btn subtle sm" data-act="bkadd" data-v="groups">+ Ajouter une liste (ex. comité scientifique)</button>`:""}</div></details>
+   <details class="bk-sec" data-bksec="4"${(S.bkOpen&&4 in S.bkOpen?S.bkOpen[4]:false)?" open":""}><summary><b>4. Sponsors (dernière page)</b> <span class="small muted">· ${b.sponsors.length} sponsor(s), ${b.tiers.length} palier(s)</span></summary><div class="stack" style="margin-top:10px">
+     <div><b class="small">Paliers</b> <span class="tiny muted">— classés automatiquement du plus grand logo (en haut) au plus petit (en bas). Largeur du logo en points (A4 = 523 pt de large).</span></div>
+     ${b.tiers.map((t,i)=>`<div class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap"><div style="flex:1;min-width:160px"><label class="lbl">Palier</label><input class="in" data-bk="tiers.${i}.name" value="${esc(t.name)}"></div><div style="width:150px"><label class="lbl">Largeur du logo (pt)</label><input class="in" type="number" min="40" max="240" step="5" data-bk="tiers.${i}.size" value="${t.size}"></div><span class="tiny muted" style="padding-bottom:10px">${Math.max(1,Math.floor(537/(t.size+14)))} logo(s) par ligne · ${b.sponsors.filter(x=>x.tier===t.id).length} sponsor(s)</span><button class="btn subtle sm" data-act="bkdel" data-v="tiers.${i}" aria-label="Supprimer le palier">✕</button></div>`).join("")}
+     ${b.tiers.length<10?`<button class="btn subtle sm" data-act="bkadd" data-v="tiers" style="align-self:flex-start">+ Ajouter un palier</button>`:""}
+     <hr style="border:0;border-top:1px solid var(--line);width:100%">
+     <div class="fgrid">${inp("sponsorsTitle","Titre de la page",{ph:"Nos partenaires"})}</div>
+     ${b.sponsors.map((x,i)=>`<div class="bk-row"><div class="fgrid" style="flex:1">${inp(`sponsors.${i}.name`,"Sponsor",{ph:"Laboratoire …"})}<div><label class="lbl">Palier</label>${tierSel(`sponsors.${i}.tier`)}</div><div style="grid-column:1/-1"><label class="lbl">Logo</label>${bkImgCtl(`sponsors.${i}.img`,40)}</div></div><button class="btn subtle sm" data-act="bkdel" data-v="sponsors.${i}" aria-label="Supprimer">✕</button></div>`).join("")}
+     ${b.sponsors.length<80?`<button class="btn subtle sm" data-act="bkadd" data-v="sponsors" style="align-self:flex-start">+ Ajouter un sponsor</button>`:""}</div></details>
+   <div class="row"><button class="btn" data-act="bksave">Enregistrer le livret</button>${S.bkDirty?`<button class="btn ghost" data-act="bkreset">Annuler les modifications</button>`:""}</div></div>`;
+}
+async function bkAct(a,v,t){
+  const b=bkState();
+  switch(a){
+    case "bkadd": { const L=b[v]; if(v==="patronage") L.push({name:"",img:""}); if(v==="groups") L.push({title:"",lines:""}); if(v==="sponsors") L.push({name:"",tier:(b.tiers.slice().sort((x,y)=>y.size-x.size)[0]||{}).id||"",img:""});
+      if(v==="tiers"){ let n=L.length+1; while(L.some(x=>x.id==="T"+n)) n++; L.push({id:"T"+n,name:"Nouveau palier",size:80}); } S.bkDirty=true; render(); return; }
+    case "bkdel": { const k=v.split("."), i=+k.pop(), L=bkGet(b,k.join(".")); if(k[0]==="tiers"&&b.sponsors.some(x=>x.tier===L[i].id)){ toast("Des sponsors sont rattachés à ce palier : changez d'abord leur palier."); return; } L.splice(i,1); S.bkDirty=true; render(); return; }
+    case "bkimgdel": bkSet(b,v,""); S.bkDirty=true; render(); return;
+    case "bkreset": S.bk=null; render(); return;
+    case "bksave": { const c=clone(C()); c.booklet=P.cleanBooklet(b); try{ await api.saveCongress(c); await reload(); S.bk=null; S.bkDirty=false; render(); toast("Livret enregistré. Régénérez le PDF dans « Aperçu & PDF » pour l'appliquer.",6000); }catch(e){ toast(e.message,6000); } return; }
+  }
+}
+async function bkUpload(input){
+  const f=input.files&&input.files[0], path=input.dataset.bkimg; if(!f) return;
+  const max=/president/.test(path)?700:900;
+  try{ toast("Envoi de l'image…"); const d=await bkCompress(f,max), id="img_"+Date.now().toString(36)+Math.random().toString(36).slice(2,8); await api.imgPut(id,d); S.img[id]=d; bkSet(bkState(),path,id); S.bkDirty=true; render(); toast("Image ajoutée. Pensez à enregistrer le livret."); }
+  catch(e){ toast(e.message,6000); }
+}
+
 function aConfig(){
   const c=C();
   return `<div><span class="eyebrow">Multi-éditions</span><h1 class="h1">Configuration du congrès</h1></div>
    <div class="notice info">Le programme en PDF se génère dans l'onglet « Aperçu & PDF », qui montre aussi l'aperçu public de tout le programme.</div>
+   ${aBooklet()}
    <div class="card stack"><h3 style="font-size:16px">Édition</h3><div class="fgrid">
      <div><label class="lbl" for="cf-name">Intitulé</label><input class="in" id="cf-name" value="${esc(c.name)}"></div><div><label class="lbl" for="cf-short">Intitulé court</label><input class="in" id="cf-short" value="${esc(c.short)}"></div>
      <div><label class="lbl" for="cf-venue">Lieu</label><input class="in" id="cf-venue" value="${esc(c.venue)}"></div><div><label class="lbl" for="cf-city">Ville</label><input class="in" id="cf-city" value="${esc(c.city)}"></div>
@@ -1407,6 +1507,7 @@ document.addEventListener("click",async e=>{
   const a=t.dataset.act, v=t.dataset.v;
   if(a==="scrim"){ if(e.target===t) (t.classList.contains("stacked")?closeModal():closeAll()); return; }
   if(/^(rgtab|cm[a-z]+)$/.test(a)) return regComm(a,v);
+  if(/^bk[a-z]+$/.test(a)) return bkAct(a,v,t);
   if(a==="ev"||a==="psession"){ if(S.mode==="public"||(S.mode==="admin"&&S.tab==="apercu")) pubSessionModal(v); return; }
   switch(a){
     case "mode": if(v==="proposer") v="public"; S.mode=v; if(v==="proposer") S.pfDone=null; if(v==="inscription") S.rfDone=null; try{ history.replaceState(null,"","#"+(v==="admin"?"admin":v==="proposer"?"proposer":v==="inscription"?"inscription":"programme")); }catch(_){}
@@ -1976,6 +2077,7 @@ window.addEventListener("hashchange",()=>{ const h=(location.hash||"").replace("
 document.addEventListener("input",e=>{ const t=e.target;
   if(t.dataset&&t.dataset.rf){ S.rf[t.dataset.rf]=t.type==="checkbox"?t.checked:t.value; const b=$("#rf-tarif"); if(b) b.innerHTML=rfTarifBox(); }
   if(t.id==="rg-q"){ S.rgQ=t.value; clearTimeout(window.__rgq); window.__rgq=setTimeout(()=>{ const pos=t.selectionStart; render(); const n=$("#rg-q"); if(n){ n.focus(); n.setSelectionRange(pos,pos); } },220); }
+  if(t.dataset&&t.dataset.bk&&t.type!=="checkbox"){ bkSet(bkState(),t.dataset.bk,t.type==="number"?(+t.value||0):t.value); if(!S.bkDirty){ S.bkDirty=true; } }
   if(t.id==="cm-subj"||t.id==="cm-body"){ cmState()[t.id==="cm-subj"?"subject":"body"]=t.value; S.cmLast=t.id; cmRefreshPrev(); }
   if(t.id==="cm-test") cmState().test=t.value;
   if(t.id==="cm-pq"){ cmState().pq=t.value; clearTimeout(window.__cmq); window.__cmq=setTimeout(()=>cmRedraw("cm-pq"),200); }
@@ -1983,10 +2085,14 @@ document.addEventListener("input",e=>{ const t=e.target;
   if(t.id==="desk-q"){ S.deskQ=t.value; clearTimeout(window.__dq); window.__dq=setTimeout(()=>{ const pos=t.selectionStart; render(); const n=$("#desk-q"); if(n){ n.focus(); n.setSelectionRange(pos,pos); } },200); } });
 document.addEventListener("change",e=>{ const t=e.target;
   if(t.dataset&&t.dataset.rf==="member"){ readRF(); render(); }
+  if(t.dataset&&t.dataset.bk&&t.type==="checkbox"){ bkSet(bkState(),t.dataset.bk,t.checked); S.bkDirty=true; }
+  if(t.dataset&&t.dataset.bkimg){ bkUpload(t); }
+  if(t.dataset&&t.dataset.bk&&t.tagName==="SELECT"){ S.bkDirty=true; render(); }
   if(t.dataset&&t.dataset.cmtype){ const f=cmState().f, k=t.dataset.cmtype; f.types=t.checked?[...new Set(f.types.concat(k))]:f.types.filter(x=>x!==k); render(); }
   if(t.dataset&&t.dataset.cmf){ const f=cmState().f; f[t.dataset.cmf]=t.type==="checkbox"?t.checked:t.value; render(); }
   if(t.id==="cm-tpl"){ const m=cmState(), T=CM_TPL[t.value]; if(T){ const cur=CM_TPL[m.tpl]; if(cur&&(m.subject!==cur.subject||m.body!==cur.body)&&!confirm("Remplacer l'objet et le texte actuels par ce modèle ?")){ t.value=m.tpl; return; } m.tpl=t.value; m.subject=T.subject; m.body=T.body; if(T.preset&&m.mode==="groupe") m.f=Object.assign({types:[],lunch:"",pay:"",pres:"",src:"",cancel:false},T.preset); render(); } }
   if(["rg-p","rg-h","rg-s"].includes(t.id)){ S[{"rg-p":"rgP","rg-h":"rgH","rg-s":"rgS"}[t.id]]=t.value; render(); } });
+document.addEventListener("toggle",e=>{ const d=e.target; if(d&&d.dataset&&d.dataset.bksec){ (S.bkOpen=S.bkOpen||{})[d.dataset.bksec]=d.open; } },true);
 document.addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.id==="desk-q"){ const q=e.target.value.trim(); if(/badge\/[0-9a-f]{16,40}/i.test(q)||/^I\d{3,}$/i.test(q)){ e.preventDefault(); deskCheck(q); } } });
 window.addEventListener("resize",()=>{ clearTimeout(window.__rz); window.__rz=setTimeout(()=>{ if(S.mode==="public"&&S.pubView==="grille") render(); },250); });
 </script>

@@ -19,7 +19,7 @@ const { Redis } = require('@upstash/redis');
 const PROG = require('../lib/programme.js');
 
 const NS = process.env.DB_PREFIX || 'prog10';
-const K = { pdfMeta: `${NS}:pdf:meta`, pdfData: `${NS}:pdf:data`, congress: `${NS}:congress`, sessions: `${NS}:sessions`, persons: `${NS}:persons`, proposals: `${NS}:proposals`, regs: `${NS}:registrations`, mails: `${NS}:mails`, audit: `${NS}:audit`, seq: `${NS}:seq:` };
+const K = { pdfMeta: `${NS}:pdf:meta`, pdfData: `${NS}:pdf:data`, congress: `${NS}:congress`, sessions: `${NS}:sessions`, persons: `${NS}:persons`, proposals: `${NS}:proposals`, regs: `${NS}:registrations`, mails: `${NS}:mails`, imgs: `${NS}:imgs`, audit: `${NS}:audit`, seq: `${NS}:seq:` };
 class UserError extends Error {}
 const fail = m => { throw new UserError(m); };
 
@@ -141,6 +141,22 @@ async function regMailLog(a, e) {
 }
 async function regMailHistory() { const L = await db().lrange(K.mails, 0, 99); return (L || []).map(x => { try { return typeof x === 'string' ? JSON.parse(x) : x; } catch (e) { return null; } }).filter(Boolean); }
 
+/* ---- Images du livret PDF (logos des ministères et des sponsors, photo du président) ---- */
+const IMG_MAX = 450000;
+async function imgPut(a, id, data) {
+  id = String(id || ''); if (!/^img_[a-z0-9]{6,40}$/.test(id)) fail('Identifiant d\'image invalide.');
+  data = String(data || ''); if (!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(data)) fail('Image invalide : utilisez un fichier PNG ou JPEG.');
+  if (data.length > IMG_MAX) fail('Image trop lourde après compression : choisissez une image plus petite.');
+  await db().hset(K.imgs, { [id]: data }); return true;
+}
+async function imgGet(a, list) {
+  const L = (Array.isArray(list) ? list : []).map(String).filter(x => /^img_[a-z0-9]{6,40}$/.test(x)).slice(0, 100); if (!L.length) return {};
+  const v = await db().hmget(K.imgs, ...L), o = {};
+  if (Array.isArray(v)) L.forEach((k, i) => { if (v[i]) o[k] = v[i]; }); else if (v && typeof v === 'object') L.forEach(k => { if (v[k]) o[k] = v[k]; });
+  return o;
+}
+async function imgDel(a, id) { if (/^img_[a-z0-9]{6,40}$/.test(String(id || ''))) await db().hdel(K.imgs, String(id)); return true; }
+
 /* ---- Programme PDF généré par l'administration (stocké en morceaux base64, servi par GET /api?pdf=1) ---- */
 /* hgetall : selon le client Upstash (désérialisation automatique désactivée), le résultat est un objet ou une liste [champ, valeur, …]. */
 const hObj = h => { if (!h) return {}; if (Array.isArray(h)) { const o = {}; for (let i = 0; i + 1 < h.length; i += 2) o[String(h[i])] = h[i + 1]; return o; } return h; };
@@ -234,6 +250,9 @@ const ADMIN = {
   setRegStatus: (a, id, st) => svc.setRegStatus(a, id, st),
   deleteReg: (a, id) => svc.deleteReg(a, id),
   resendBadge: async (a, id, ctx) => { const r = await store.getReg(id); if (!r) fail('Inscription introuvable.'); const C = (await store.getCongress()) || PROG.defaultCongress(); const ok = await mailBadge(ctx, r, PROG.badgeView(r, C)); if (!ok) fail('Envoi impossible : vérifiez la liaison avec la plateforme des résumés (ABSTRACTS_URL, ABSTRACTS_LINK_KEY) et la configuration e-mail de celle-ci.'); return true; },
+  imgPut: (a, id, d) => imgPut(a, id, d),
+  imgGet: (a, l) => imgGet(a, l),
+  imgDel: (a, id) => imgDel(a, id),
   regMailSend: (a, items) => regMailSend(a, items),
   regMailLog: (a, e) => regMailLog(a, e),
   regMailHistory: () => regMailHistory(),
