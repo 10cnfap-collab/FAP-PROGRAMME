@@ -94,3 +94,9 @@ Le programme public est accessible sans connexion à l'adresse du site. Le lien 
 - Session posters : taper « SP01 » (numéro de session de la plateforme des résumés) ramène tous ses posters ; on peut combiner avec des références individuelles (« SP01 FAP10-0078 0147 »).
 - Inscription : le participant coche d'abord sa catégorie (étudiant, membre FAP, communicant poster, communicant oral, non membre) ; téléphone et « WhatsApp sur ce numéro ? » obligatoires (autre numéro WhatsApp facultatif) ; la grille des tarifs est affichée en bas de page.
 - Administration > Inscriptions : WhatsApp visible dans la liste, modifiable dans la fiche, et exporté (colonnes WhatsApp, Autre n° WhatsApp, Catégorie d'inscription).
+
+## v12 — Aperçu public et programme PDF à la charte FAP
+- Administration > « Aperçu & PDF » : aperçu public de tout le programme (programme publié, ou tout le programme y compris les sessions non encore publiées, signalées), avec les mêmes vues et filtres que le site public.
+- « Générer le PDF » : document A4 à la charte FAP (page de garde bleu FAP avec logo et filet or, programme en bref, détail jour par jour, posters, index des intervenants, en-tête et pied de page FAP). Le PDF est enregistré sur la plateforme (Upstash).
+- « Visible par le public » : le bouton « Programme PDF ⤓ » apparaît alors sur le programme public et ouvre le PDF enregistré (lien direct : /api?pdf=1). « Régénérer le PDF » remplace la version en ligne.
+- Le générateur (pdfmake) est chargé depuis cdnjs, ou jsDelivr en secours.

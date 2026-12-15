@@ -286,6 +286,7 @@ tr.clk{cursor:pointer} tr.clk:hover td{background:var(--grid)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex-wrap:wrap}.seg button{border:0;background:var(--surface);padding:9px 14px;font:inherit;font-size:14px;cursor:pointer;color:var(--ink)}.seg button[aria-pressed="true"]{background:var(--ink);color:#fff}
 .tarifbox{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:10px;background:var(--soft);border:1px solid var(--line)}.tarifbox b{font-size:18px}
 .feegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:6px}.feegrid div{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column}.feegrid span{font-size:12px;color:var(--muted)}.feegrid b{font-size:16px}
+.pvframe{border:2px dashed var(--line);border-radius:16px;padding:10px 0 0;background:var(--bg)}.pvframe>.wrap{max-width:none;padding-left:10px;padding-right:10px}
 .regtypes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.regtype{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-weight:600;background:var(--card,#fff)}.regtype:has(input:checked){border-color:var(--accent,#0a72b3);box-shadow:inset 0 0 0 1px var(--accent,#0a72b3);background:var(--tint,#e8f2fb)}.regtype input{accent-color:var(--accent,#0a72b3)}
 .badgecard{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;color:#111;max-width:560px;width:100%;box-shadow:0 2px 10px rgba(0,0,0,.06)}
 .bc-top{background:var(--ink,#0b2a4a);color:#fff;padding:12px 18px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.bc-top span{font-size:13px;opacity:.85}
@@ -395,6 +396,14 @@ if(LIVE){
   api.checkIn=(k,u)=>svc.checkIn(actor(),k,u);
   api.setRegStatus=(id,st)=>svc.setRegStatus(actor(),id,st);
   api.deleteReg=id=>svc.deleteReg(actor(),id);
+  /* Programme PDF (démonstration : stocké dans ce navigateur) */
+  api.pdfUpload=async(id,i,n,b64,info)=>{ const st=ls.get("pdfstage")||{}; if(st.id!==id){ st.id=id; st.parts={}; } st.parts[i]=b64; ls.set("pdfstage",st);
+    if(i<n-1) return {received:i+1,total:n}; const all=Array.from({length:n},(_,k)=>st.parts[k]).join(""); ls.set("pdfdata",all); ls.set("pdfstage",null);
+    const meta={id,at:new Date().toISOString(),by:actor(),size:Math.floor(all.length*3/4),chunks:1,source:info&&info.source==="tout"?"tout":"publie",sessions:+(info&&info.sessions)||0,title:String(info&&info.title||"")}; ls.set("pdfmeta",meta); return meta; };
+  api.pdfInfo=async()=>ls.get("pdfmeta");
+  api.pdfDelete=async()=>{ ls.set("pdfmeta",null); ls.set("pdfdata",null); return true; };
+  api.pdfGetDemo=async()=>ls.get("pdfdata");
+  const _gp=api.getPublic; api.getPublic=async()=>{ const d=await _gp(); const m=ls.get("pdfmeta"); d.congress.pdf=d.congress.pdfPublic&&m?{at:m.at,size:m.size}:null; return d; };
   api.resendBadge=async()=>{ throw new Error("Démonstration : l'envoi d'e-mails fonctionne une fois la plateforme en ligne et reliée à celle des résumés."); };
   api._boot=async()=>{ if(!(await store.sessions()).length && !ls.get("seeded")){ await svc.seedDemo("Démonstration"); ls.set("seeded",true); } };
 }
@@ -442,7 +451,7 @@ function viewPublic(){
       <div class="meta"><span>${esc(range)}</span><span>${esc(c.venue)}, ${esc(c.city)}</span><span>${c.rooms.length} salles en parallèle</span>${isCongressNow()?`<span class="livepill">En direct</span>`:""}</div></div></section>
     <div class="row"><nav class="views" aria-label="Vues du programme" style="flex:1">${PVIEWS.map(([k,l])=>`<button data-act="pview" data-v="${k}" aria-current="${S.pubView===k}">${l}</button>`).join("")}</nav>
       <input class="in" id="pq" type="search" placeholder="Rechercher un intervenant, un titre, une salle…" value="${esc(S.q)}" style="max-width:340px">
-      ${S.pub.sessions.length&&(c.pdfPublic||S.token)?`<button class="btn ghost" data-act="pdfprog" title="${c.pdfPublic?"Télécharger tout le programme (PDF)":"Visible seulement par l'administration (non publié)"}">Programme PDF${c.pdfPublic?"":" · admin"}</button>`:""}</div>
+      ${c.pdfPublic&&c.pdf&&!S.pvMode?`<a class="btn ghost" href="${esc(pdfUrl(false))}" target="_blank" rel="noopener" data-act="pdfopen" title="Programme complet en PDF (${esc(fmtAt(c.pdf.at))})">Programme PDF ⤓</a>`:""}</div>
     ${legend()}
     ${!S.pub.sessions.length?`<div class="card empty">Le programme scientifique sera publié prochainement.</div>`:({grille:pubGrid,salle:pubRoom,chrono:pubChrono,intervenants:pubDir,themes:pubThemes})[S.pubView]()}
     <p class="tiny muted">Heures de ${esc(c.city)} (${esc(c.timezone)}). Programme susceptible d'évoluer. Dernière mise à jour : ${esc(fmtAt(S.pub.generatedAt))}.</p></div>`;
@@ -470,6 +479,103 @@ function plist(list,showRoom){ if(!list.length) return `<div class="card empty">
     return `<button class="pitem k-${s.type} ${L}" data-act="psession" data-v="${esc(s.id)}"><div><div class="tm">${esc(s.start)}–${esc(s.end)}</div>${s.code?`<div class="code" style="display:inline-block;margin-top:4px">${esc(s.code)}</div>`:""}${showRoom?`<div class="small muted">${esc(s.allRooms?"Toutes salles":roomName(s.roomId))}</div>`:""}${L==="now"?`<span class="livepill" style="margin-top:6px">En cours</span>`:""}</div>
       <div><span class="ty" style="color:var(--accent)">${esc(s.type==="ceremony"?(s.kind||"Cérémonie"):P.TYPES[s.type].label)}</span> ${s.type==="symposium"?`<span class="sponsored">Sponsorisé</span>`:""}<h3>${esc(s.title)}</h3>${s.subtitle?`<div class="muted">${esc(s.subtitle)}</div>`:""}
       ${s.posters&&s.posters.length?`<div class="small muted">${s.posters.length} posters</div>`:""}${ppl.length?`<div class="small muted">${esc(ppl.join(" · "))}</div>`:""}${s.sponsor?`<div class="small"><b>${esc(s.sponsor.company)}</b></div>`:""}</div></button>`; }).join("")}</div>`; }
+/* ---- Aperçu public (admin) et programme PDF stocké ---- */
+const pdfUrl=admin=>API_URL+(API_URL.includes("?")?"&":"?")+"pdf=1"+(admin&&S.token?"&t="+encodeURIComponent(S.token):"");
+function draftPub(){ const base=(S.pub&&S.pub.congress)||C(), A=sessionsActive().filter(s=>s.visible!==false);
+  const sn=A.map(s=>{ const o=P.publicSnapshot(s,S.data.persons||[]); o.code=P.codeOf(s); o.draft=!s.snapshot||s.status!=="publie"; return o; });
+  return {congress:Object.assign(clone(base),{rooms:C().rooms,days:C().days,blocks:C().blocks,themes:C().themes}),sessions:sn,generatedAt:new Date().toISOString()}; }
+function aApercu(){
+  const m=S.pdfMeta, c=C(), allN=sessionsActive().filter(s=>s.visible!==false).length, pubN=((S.pub&&S.pub.sessions)||[]).length;
+  const src=S.pvAll?"tout":"publie";
+  S.pvPub=S.pvAll?draftPub():S.pub;
+  const card=`<div><span class="eyebrow">Diffusion</span><h1 class="h1">Aperçu public & programme PDF</h1></div>
+   <div class="card stack"><h3 style="font-size:16px">Programme complet en PDF</h3>
+     <p class="small muted" style="margin:0">Le PDF est généré ici, à la charte de la FAP (page de garde, programme en bref, détail jour par jour, posters, index des intervenants). Il est enregistré sur la plateforme : une fois « visible par le public », le bouton « Programme PDF » apparaît sur le programme public.</p>
+     <div class="row" style="gap:10px;flex-wrap:wrap"><span class="small">Contenu :</span><div class="seg" role="radiogroup" aria-label="Contenu du PDF et de l'aperçu"><button data-act="pvsrc" data-v="publie" aria-pressed="${!S.pvAll}">Programme publié (${pubN})</button><button data-act="pvsrc" data-v="tout" aria-pressed="${!!S.pvAll}">Tout le programme, y compris non publié (${allN})</button></div>
+       <span class="spacer"></span><button class="btn" data-act="pdfgen">${m?"Régénérer le PDF":"Générer le PDF"}</button></div>
+     ${m?`<div class="notice ${c.pdfPublic?"ok":"info"}" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span><b>PDF du ${esc(fmtAt(m.at))}</b>${m.by?" par "+esc(m.by):""} · ${m.sessions} sessions · ${Math.max(1,Math.round(m.size/1024))} Ko · ${m.source==="tout"?"tout le programme (y compris non publié)":"programme publié"}</span><span class="spacer"></span>
+        <a class="btn ghost sm" href="#" data-act="pdfadmin">Ouvrir le PDF</a><button class="btn subtle sm" data-act="pdfdel" style="color:var(--crit)">Supprimer</button></div>
+      <label class="switch" style="font-weight:600"><input type="checkbox" id="pdf-public"${c.pdfPublic?" checked":""}> Visible par le public</label>
+      <span class="small muted">${c.pdfPublic?"Le bouton « Programme PDF ⤓ » est affiché sur le programme public.":"Masqué : le public ne voit pas le PDF."}${m.source==="tout"&&c.pdfPublic?` <b style="color:var(--warn)">Attention : ce PDF contient des sessions non publiées.</b>`:""}</span>`
+      :`<p class="small muted" style="margin:0">Aucun PDF généré pour l'instant.</p>`}
+     <div id="pdf-progress"></div></div>
+   <div class="card stack" style="gap:6px"><h3 style="font-size:16px">Aperçu public de tout le programme</h3><p class="small muted" style="margin:0">${S.pvAll?"Toutes les sessions actives et visibles, publiées ou non : les sessions non encore publiées sont incluses pour contrôle.":"Exactement ce que voit le public aujourd'hui."} Les filtres et vues fonctionnent comme sur le site public.</p></div>`;
+  const save=S.pub; S.pub=S.pvPub; S.pvMode=true; let body=""; try{ body=viewPublic(); } finally{ S.pub=save; S.pvMode=false; }
+  return card+`<div class="pvframe">${body}</div>`;
+}
+let _pdfmake=null;
+function loadScript(src){ return new Promise((ok,ko)=>{ const x=document.createElement("script"); x.src=src; x.onload=ok; x.onerror=()=>ko(new Error("Chargement impossible : "+src)); document.head.appendChild(x); }); }
+async function getPdfMake(){ if(_pdfmake) return _pdfmake;
+  const SRC=["https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/","https://cdn.jsdelivr.net/npm/pdfmake@0.2.10/build/"]; let last;
+  for(const B of SRC){ try{ if(!window.pdfMake||!window.pdfMake.createPdf) await loadScript(B+"pdfmake.min.js"); if(!(window.pdfMake.vfs&&Object.keys(window.pdfMake.vfs).length)) await loadScript(B+"vfs_fonts.js"); _pdfmake=window.pdfMake; return _pdfmake; }catch(e){ last=e; } }
+  throw new Error("le générateur de PDF n'a pas pu être chargé (connexion internet ?). "+(last?last.message:"")); }
+async function imgData(url){ try{ const b=await (await fetch(url)).blob(); return await new Promise(ok=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=()=>ok(null); r.readAsDataURL(b); }); }catch(e){ return null; } }
+function pdfProgress(t){ const e=$("#pdf-progress"); if(e) e.innerHTML=t?`<div class="small muted">${esc(t)}</div>`:""; }
+async function generatePdf(){
+  const pub=S.pvAll?draftPub():S.pub; if(!pub||!pub.sessions.length){ toast(S.pvAll?"Aucune session dans le programme.":"Aucune session publiée : publiez le programme ou choisissez « Tout le programme »."); return; }
+  try{ pdfProgress("Préparation du PDF…"); const pm=await getPdfMake();
+    const logos={white:await imgData("assets/logo-fap-blanc.png"),sym:await imgData("assets/logo-fap-symbole.png")};
+    const dd=buildPdfDoc(pub,logos);
+    const b64=await new Promise((ok,ko)=>{ try{ pm.createPdf(dd).getBase64(ok); }catch(e){ ko(e); } });
+    const n=Math.ceil(b64.length/900000), id=Date.now().toString(36)+Math.random().toString(36).slice(2,8); let meta=null;
+    for(let i=0;i<n;i++){ pdfProgress(`Enregistrement du PDF… ${i+1} / ${n}`); meta=await api.pdfUpload(id,i,n,b64.slice(i*900000,(i+1)*900000),{source:S.pvAll?"tout":"publie",sessions:pub.sessions.filter(x=>x.type!=="break").length,title:pub.congress.name}); }
+    S.pdfMeta=meta; pdfProgress(""); render(); toast("PDF généré et enregistré"+(C().pdfPublic?" : il remplace la version publique.":". Cochez « Visible par le public » pour le publier."),7000);
+  }catch(err){ pdfProgress(""); toast("PDF : "+err.message,9000); }
+}
+function demoPdfOpen(admin){ const m=S.pdfMeta||((S.pub&&S.pub.congress&&S.pub.congress.pdf)||null); api.pdfGetDemo().then(b64=>{ if(!b64){ toast("PDF indisponible."); return; } const bin=atob(b64), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); window.open(URL.createObjectURL(new Blob([u],{type:"application/pdf"})),"_blank"); }); }
+/* Document pdfmake à la charte FAP : bleu FAP #0e87ce, bleu marine #0a6aa6, or #C9A45C, Roboto. */
+function buildPdfDoc(pub,logos){
+  const c=pub.congress, FAP="#0e87ce", NAVY="#0a6aa6", GOLD="#C9A45C", INK="#14232f", MUTED="#566676", LINE="#d3e1ec", SOFT="#eef5fb";
+  const TC={lectures:"#0a72b3",posters:"#2e7d4f",panel:"#6b3fa0",workshop:"#0f7f80",symposium:"#a8833a",ceremony:"#0b3a5c",break:"#7d8799"};
+  const TT={lectures:"#dbecf8",posters:"#dcefe3",panel:"#ece3f7",workshop:"#d9f0f2",symposium:"#f7efdd",ceremony:"#d6e2ee",break:"#eef1f4"};
+  const rn=id=>(c.rooms.find(r=>r.id===id)||{}).name||"", d0=c.days[0], dN=c.days[c.days.length-1];
+  const range=fmtDay(d0.date,{day:"numeric"})+(dN!==d0?"–"+fmtDay(dN.date,{day:"numeric",month:"long",year:"numeric"}):" "+fmtDay(d0.date,{month:"long",year:"numeric"}));
+  const ses=pub.sessions.slice().sort((a,b)=>a.day.localeCompare(b.day)||P.toMin(a.start)-P.toMin(b.start)||(c.rooms.findIndex(r=>r.id===a.roomId)-c.rooms.findIndex(r=>r.id===b.roomId)));
+  const tyL=s=>s.type==="ceremony"?(s.kind||"Cérémonie"):((P.TYPES[s.type]||{}).label||"");
+  const who=p=>p?[{text:p.name,bold:true},p.institution?{text:"  "+p.institution,color:MUTED,fontSize:8}:""]:"";
+  const grp=(l,arr)=>arr&&arr.length?{margin:[0,3,0,0],text:[{text:l.toUpperCase()+"  ",fontSize:7,bold:true,color:MUTED,characterSpacing:.6},...arr.flatMap((p,i)=>[i?{text:"  ·  ",color:LINE}:"",...who(p)])],fontSize:9}:null;
+  const days=c.days.map((d,di)=>{ const L=ses.filter(s=>s.day===d.date); if(!L.length) return [];
+    const head={table:{widths:["*"],body:[[{text:[{text:(d.label||("Jour "+(di+1))).toUpperCase()+"   ",color:GOLD,bold:true,fontSize:10,characterSpacing:1},{text:fmtDay(d.date),color:"white",bold:true,fontSize:15}],fillColor:NAVY,margin:[10,8,10,8]}]]},layout:"noBorders",margin:[0,0,0,10],pageBreak:"before"};
+    const blocks=L.map(s=>{ const col=TC[s.type]||FAP;
+      if(s.type==="break") return {table:{widths:["*"],body:[[{text:[{text:s.start+"–"+s.end+"   ",bold:true},s.title||tyL(s),s.allRooms?"":"  ·  "+rn(s.roomId)],fontSize:8.5,color:MUTED,fillColor:"#f1f4f7",margin:[8,3,8,3]}]]},layout:"noBorders",margin:[0,0,0,6]};
+      const st=[{columns:[{text:s.start+"–"+s.end,bold:true,width:"auto",fontSize:9.5,color:INK},{text:s.allRooms?"Toutes salles":rn(s.roomId),width:"auto",fontSize:9,bold:true,color:NAVY,margin:[8,0,0,0]},s.code?{text:" "+s.code+" ",width:"auto",fontSize:8.5,bold:true,color:"white",background:col,margin:[8,0,0,0]}:{text:"",width:"auto"},{text:tyL(s).toUpperCase()+(s.draft?"  ·  NON PUBLIÉ":""),alignment:"right",fontSize:7.5,bold:true,color:s.draft?"#b3261e":col,characterSpacing:.6}],columnGap:0},
+        {text:s.title||"",bold:true,fontSize:11.5,color:INK,margin:[0,4,0,0]}];
+      if(s.subtitle) st.push({text:s.subtitle,fontSize:9,color:MUTED}); if(s.theme) st.push({text:s.theme,fontSize:8,color:FAP,margin:[0,1,0,0]});
+      [grp("Modération",s.moderators),grp("Panélistes",s.panelists),grp("Animation",(s.facilitators||[]).concat(s.instructors||[])),(s.lectures&&s.lectures.length)?null:grp("Intervenants",s.speakers)].forEach(x=>x&&st.push(x));
+      if(s.sponsor) st.push({margin:[0,3,0,0],fontSize:9,text:[{text:"SPONSOR  ",fontSize:7,bold:true,color:MUTED},{text:s.sponsor.company,bold:true},s.sponsor.presentationTitle?" — "+s.sponsor.presentationTitle:"",s.sponsor.speaker?"  ·  "+s.sponsor.speaker.name:""]});
+      if(s.lectures&&s.lectures.length) st.push({margin:[0,5,0,0],table:{widths:[34,"*"],body:s.lectures.map(l=>[{text:l.start||"",fontSize:8.5,bold:true,color:MUTED},{stack:[{text:l.title||"",fontSize:9,bold:true,color:INK},l.speaker?{text:who(l.speaker),fontSize:8.5}:""]}])},layout:{hLineWidth:(i)=>i===0?0:.5,vLineWidth:()=>0,hLineColor:()=>LINE,paddingTop:()=>3,paddingBottom:()=>3,paddingLeft:()=>0}});
+      if(s.posters&&s.posters.length) st.push({margin:[0,5,0,0],table:{headerRows:1,widths:[40,52,"*"],body:[[{text:"PANNEAU",fontSize:7,bold:true,color:MUTED},{text:"RÉF.",fontSize:7,bold:true,color:MUTED},{text:"POSTER · PRÉSENTATEUR",fontSize:7,bold:true,color:MUTED}],...s.posters.map(l=>[{text:l.board||"",fontSize:8,bold:true,color:col},{text:l.ref||"",fontSize:7.5,color:MUTED},{stack:[{text:l.title||"",fontSize:8.5,bold:true,color:INK},l.presenter?{text:who(l.presenter),fontSize:8}:""]}])]},layout:{hLineWidth:(i)=>i===0?0:.4,vLineWidth:()=>0,hLineColor:()=>LINE,paddingTop:()=>2,paddingBottom:()=>2,paddingLeft:()=>0}});
+      const long=(s.posters||[]).length>10;
+      return {table:{widths:[4,"*"],dontBreakRows:!long,body:[[{text:"",fillColor:col},{stack:st,margin:[9,6,8,7],fillColor:"white"}]]},layout:{hLineWidth:()=>.6,vLineWidth:(i)=>i===0?0:.6,hLineColor:()=>LINE,vLineColor:()=>LINE,paddingLeft:()=>0,paddingRight:()=>0,paddingTop:()=>0,paddingBottom:()=>0},margin:[0,0,0,7],unbreakable:!long};
+    });
+    return [head,...blocks]; }).flat();
+  const glance=c.days.map((d,di)=>{ const L=ses.filter(s=>s.day===d.date&&s.type!=="break"); if(!L.length) return [];
+    return [{text:[{text:(d.label||("Jour "+(di+1)))+"  ",color:FAP,bold:true},{text:fmtDay(d.date),color:INK,bold:true}],fontSize:11.5,margin:[0,di?12:0,0,4]},
+      {table:{headerRows:1,widths:[52,74,30,"*"],body:[[["HEURE","SALLE","CODE","SESSION"].map(x=>({text:x,fontSize:7,bold:true,color:"white",fillColor:FAP,margin:[2,2,2,2]}))][0],...L.map((s,k)=>[{text:s.start+"–"+s.end,fontSize:8,bold:true},{text:s.allRooms?"Toutes salles":rn(s.roomId),fontSize:8,color:NAVY},{text:s.code||"",fontSize:8,bold:true,color:TC[s.type]||FAP},{text:[{text:s.title||tyL(s),bold:true},{text:"  "+tyL(s),color:MUTED,fontSize:7}],fontSize:8.5}].map(x=>Object.assign(x,{fillColor:k%2?SOFT:null,margin:[2,2,2,2]})))]},layout:{hLineWidth:()=>0,vLineWidth:()=>0}}]; }).flat();
+  const m={}; ses.forEach(s=>personsOfSnap(s).forEach(({p})=>{ (m[p.name]=m[p.name]||{p,refs:new Set()}).refs.add(s.code||(s.start+" "+fmtDay(s.day,{day:"numeric",month:"short"}))); }));
+  const strip=n=>n.replace(/^(Pr|Dr|M\.|Mme)\s+/,"");
+  const idx=Object.values(m).sort((a,b)=>strip(a.p.name).localeCompare(strip(b.p.name),"fr"));
+  const legend={columns:Object.keys(TC).filter(k=>ses.some(s=>s.type===k)).map(k=>({width:"auto",text:[{text:"    ",background:TC[k]},{text:"  "+((P.TYPES[k]||{}).label||k),color:MUTED}],fontSize:8,margin:[0,0,10,0]})),margin:[0,0,0,10]};
+  const cover=[{stack:[logos.white?{image:logos.white,width:150,margin:[0,0,0,34]}:{text:"FAP",fontSize:40,bold:true,color:"white"},
+      {text:"PROGRAMME SCIENTIFIQUE OFFICIEL",color:GOLD,bold:true,fontSize:11,characterSpacing:2},
+      {text:c.name,color:"white",bold:true,fontSize:30,lineHeight:1.1,margin:[0,10,0,14]},
+      {canvas:[{type:"rect",x:0,y:0,w:90,h:4,color:GOLD}]},
+      {text:range,color:"white",fontSize:16,bold:true,margin:[0,16,0,2]},{text:[c.venue,c.city].filter(Boolean).join(", "),color:"#dcefff",fontSize:12.5},
+      {text:`${ses.filter(s=>s.type!=="break").length} sessions · ${c.rooms.length} salles et espaces · ${c.days.length} jour${c.days.length>1?"s":""}`,color:"#dcefff",fontSize:10.5,margin:[0,22,0,0]},
+      {text:"Fédération Algérienne de Pharmacie",color:"white",bold:true,fontSize:13,margin:[0,150,0,4]},
+      {text:"Version du "+fmtAt(pub.generatedAt)+" · programme susceptible d'évoluer",color:"#cfe6f7",fontSize:9}],margin:[20,130,20,0]}];
+  return {pageSize:"A4",pageMargins:[36,66,36,50],info:{title:c.name+" — Programme scientifique",author:"Fédération Algérienne de Pharmacie",subject:"Programme scientifique"},
+    defaultStyle:{font:"Roboto",fontSize:9.5,color:INK,lineHeight:1.18},
+    background:(page)=>page===1?{canvas:[{type:"rect",x:0,y:0,w:595.28,h:841.89,color:FAP},{type:"rect",x:0,y:560,w:595.28,h:281.89,color:NAVY},{type:"rect",x:0,y:556,w:595.28,h:4,color:GOLD}]}:null,
+    header:(cur)=>cur===1?null:{stack:[{canvas:[{type:"rect",x:0,y:0,w:595.28,h:40,color:FAP},{type:"rect",x:0,y:40,w:595.28,h:2.5,color:GOLD}]},
+      {columns:[logos.white?{image:logos.white,height:24,width:66}:{text:"FAP",color:"white",bold:true},{text:c.short||c.name,color:"white",bold:true,fontSize:11,margin:[10,6,0,0]},{text:"PROGRAMME SCIENTIFIQUE",color:"white",fontSize:8,bold:true,characterSpacing:1.2,alignment:"right",margin:[0,8,0,0]}],margin:[36,-34,36,0]}]},
+    footer:(cur,total)=>cur===1?null:{columns:[{text:"Fédération Algérienne de Pharmacie · "+(c.short||c.name),fontSize:7.5,color:MUTED},{text:cur+" / "+total,alignment:"right",fontSize:8,bold:true,color:NAVY}],margin:[36,18,36,0]},
+    content:[...cover,{text:"Le programme en bref",fontSize:18,bold:true,color:NAVY,pageBreak:"before",margin:[0,0,0,2]},{canvas:[{type:"rect",x:0,y:0,w:60,h:3,color:GOLD}],margin:[0,0,0,10]},legend,...glance,
+      ...days,
+      ...(idx.length?[{text:"Index des intervenants",fontSize:18,bold:true,color:NAVY,pageBreak:"before",margin:[0,0,0,2]},{canvas:[{type:"rect",x:0,y:0,w:60,h:3,color:GOLD}],margin:[0,0,0,10]},
+        {columns:[0,1].map(k=>({stack:idx.filter((x,i)=>i%2===k).map(x=>({text:[{text:x.p.name,bold:true},x.p.institution?{text:" — "+x.p.institution,color:MUTED}:"",{text:"   "+[...x.refs].join(", "),color:FAP,bold:true,fontSize:7.5}],fontSize:8.5,margin:[0,0,0,3]}))})),columnGap:16}]:[]),
+      {text:"Heures de "+(c.city||"")+" ("+(c.timezone||"")+").",fontSize:7.5,color:MUTED,margin:[0,14,0,0]}]};
+}
 /* ---- Programme complet imprimable / PDF ---- */
 function printProgramme(){
   const pub=S.pub; if(!pub||!pub.sessions.length){ toast("Aucun programme publié."); return; }
@@ -513,7 +619,7 @@ function printProgramme(){
   const img=w.document.images[0]; if(img&&!img.complete){ img.onload=img.onerror=()=>setTimeout(go,150); setTimeout(go,2500); } else setTimeout(go,300);
   toast("Choisissez « Enregistrer en PDF » dans la fenêtre d'impression.");
 }
-function pubSessionModal(id){ const s=(S.pub.sessions||[]).find(x=>x.id===id); if(!s) return; modal(snapCard(s)+`<div class="row"><span class="spacer"></span><button class="btn ghost" data-act="close">Fermer</button></div>`); }
+function pubSessionModal(id){ const src=(S.mode==="admin"&&S.tab==="apercu"&&S.pvPub)?S.pvPub:S.pub; const s=(src.sessions||[]).find(x=>x.id===id); if(!s) return; modal(snapCard(s)+`<div class="row"><span class="spacer"></span><button class="btn ghost" data-act="close">Fermer</button></div>`); }
 function snapCard(s){
   const ppl=(l)=>l.map(p=>`<div class="spk"><b>${esc(p.name)}</b><span class="small muted">${esc([p.institution,p.country].filter(Boolean).join(" · "))}</span></div>`).join("");
   return `<div class="card k-${s.type}" style="box-shadow:inset 4px 0 0 var(--accent)">${s.code?`<span class="code lg">${esc(s.code)}</span> `:""}<span class="ty" style="color:var(--accent)">${esc(s.type==="ceremony"?(s.kind||"Cérémonie"):P.TYPES[s.type].label)}</span> ${s.type==="symposium"?`<span class="sponsored">Activité sponsorisée</span>`:""}
@@ -697,7 +803,7 @@ function placeNow(){
 setInterval(()=>{ if(isCongressNow()) { if(S.mode==="public"&&!$(".scrim")) render(); else placeNow(); } },60000);
 
 /* ======================= Administration ======================= */
-const TABS=[["dash","Tableau de bord"],["builder","Constructeur"],["regs","Inscriptions"],["sessions","Sessions"],["people","Intervenants"],["symposia","Symposiums"],["audit","Journal"],["config","Configuration"]];
+const TABS=[["dash","Tableau de bord"],["builder","Constructeur"],["regs","Inscriptions"],["sessions","Sessions"],["people","Intervenants"],["symposia","Symposiums"],["apercu","Aperçu & PDF"],["audit","Journal"],["config","Configuration"]];
 function viewLogin(){
   return `<div class="wrap" style="max-width:460px"><div class="card head stack" style="text-align:center"><span class="mark" style="width:64px;height:64px;display:block;margin:0 auto 4px"></span><span class="eyebrow">Espace d'administration</span><h1 class="h1">Programme scientifique</h1>
     <p class="muted" style="margin:0">Accès réservé au comité d'organisation.</p>
@@ -710,7 +816,7 @@ function viewAdmin(){ if(S.tab==="proposals") S.tab="dash";
   const nc=ISSUES.filter(i=>i.level==="critique").length;
   return `<div class="wrap admin"><nav class="rail" aria-label="Administration">${TABS.map(([k,l])=>`<button data-act="tab" data-v="${k}" aria-current="${S.tab===k}">${l}${k==="builder"&&nc?`<span class="badge">${nc}</span>`:""}${k==="proposals"&&newProps()?`<span class="badge" style="background:var(--royal)">${newProps()}</span>`:""}</button>`).join("")}
     <div class="who">Connecté : <b>${esc(S.actor)}</b><br><button class="btn subtle sm" data-act="logout" style="padding-left:0">Déconnexion</button></div></nav>
-    <div class="stack" style="min-width:0">${({dash:aDash,builder:aBuilder,proposals:aProposals,regs:aRegs,sessions:aSessions,people:aPeople,symposia:aSymposia,audit:aAudit,config:aConfig})[S.tab]()}</div></div>`;
+    <div class="stack" style="min-width:0">${({dash:aDash,builder:aBuilder,proposals:aProposals,regs:aRegs,sessions:aSessions,people:aPeople,symposia:aSymposia,audit:aAudit,config:aConfig,apercu:aApercu})[S.tab]()}</div></div>`;
 }
 const sessionsAll=()=>(S.data.sessions||[]);
 const sessionsActive=()=>sessionsAll().filter(s=>!P.INACTIVE.includes(s.status));
@@ -879,9 +985,7 @@ function aAudit(){
 function aConfig(){
   const c=C();
   return `<div><span class="eyebrow">Multi-éditions</span><h1 class="h1">Configuration du congrès</h1></div>
-   <div class="card stack"><h3 style="font-size:16px">Programme complet en PDF</h3>
-     <p class="small muted" style="margin:0">Le bouton « Programme PDF » produit un document A4 de tout le programme publié : page de garde, chaque journée heure par heure, salles, modérateurs, communications et intervenants, puis l'index des intervenants. Le navigateur propose « Enregistrer en PDF ».</p>
-     <div class="row" style="gap:14px;flex-wrap:wrap"><label class="switch"><input type="checkbox" id="pdf-public"${c.pdfPublic?" checked":""}> Bouton visible par le public</label><span class="small muted">${c.pdfPublic?"Visible sur le programme public.":"Masqué : seuls les administrateurs connectés le voient."}</span><span class="spacer"></span><button class="btn ghost sm" data-act="pdfprog">Générer le PDF maintenant</button></div></div>
+   <div class="notice info">Le programme en PDF se génère dans l'onglet « Aperçu & PDF », qui montre aussi l'aperçu public de tout le programme.</div>
    <div class="card stack"><h3 style="font-size:16px">Édition</h3><div class="fgrid">
      <div><label class="lbl" for="cf-name">Intitulé</label><input class="in" id="cf-name" value="${esc(c.name)}"></div><div><label class="lbl" for="cf-short">Intitulé court</label><input class="in" id="cf-short" value="${esc(c.short)}"></div>
      <div><label class="lbl" for="cf-venue">Lieu</label><input class="in" id="cf-venue" value="${esc(c.venue)}"></div><div><label class="lbl" for="cf-city">Ville</label><input class="in" id="cf-city" value="${esc(c.city)}"></div>
@@ -1230,7 +1334,7 @@ document.addEventListener("click",async e=>{
   if(e.target.closest("[data-stop]")&&t.tagName==="TR") return;
   const a=t.dataset.act, v=t.dataset.v;
   if(a==="scrim"){ if(e.target===t) (t.classList.contains("stacked")?closeModal():closeAll()); return; }
-  if(a==="ev"||a==="psession"){ if(S.mode==="public") pubSessionModal(v); return; }
+  if(a==="ev"||a==="psession"){ if(S.mode==="public"||(S.mode==="admin"&&S.tab==="apercu")) pubSessionModal(v); return; }
   switch(a){
     case "mode": if(v==="proposer") v="public"; S.mode=v; if(v==="proposer") S.pfDone=null; if(v==="inscription") S.rfDone=null; try{ history.replaceState(null,"","#"+(v==="admin"?"admin":v==="proposer"?"proposer":v==="inscription"?"inscription":"programme")); }catch(_){}
       if(v==="public"||v==="proposer"||v==="inscription") await loadPublic(); else if(S.token&&!S.data) await reload(); render(); window.scrollTo(0,0); break;
@@ -1251,7 +1355,11 @@ document.addEventListener("click",async e=>{
     case "rf-send": { readRF(); const f=S.rf, inp=Object.assign({},f,{abstractRef:f.comm&&f.lookup?f.lookup.abstractRef:"",member:f.regType==="membre"}); delete inp.lookup; t.disabled=true;
       try{ S.rfDone=await api.register(inp); render(); window.scrollTo(0,0); }catch(err){ const e=$("#rf-err"); if(e) e.innerHTML=`<div class="notice crit">${esc(err.message)}</div>`; else toast(err.message); } finally{ t.disabled=false; } break; }
     case "printbadge": window.print(); break;
-    case "pdfprog": { if(!S.pub) await loadPublic(); printProgramme(); break; }
+    case "pdfopen": { if(!LIVE){ e.preventDefault(); demoPdfOpen(); } break; }
+    case "pdfgen": await generatePdf(); break;
+    case "pdfadmin": e.preventDefault(); if(LIVE) window.open(pdfUrl(true),"_blank","noopener"); else demoPdfOpen(true); break;
+    case "pdfdel": { if(!t.dataset.armed){ t.dataset.armed="1"; t.textContent="Confirmer la suppression"; return; } try{ await api.pdfDelete(); S.pdfMeta=null; const c=clone(C()); if(c.pdfPublic){ c.pdfPublic=false; await api.saveCongress(c); await reload(); } await loadPublic(); render(); toast("PDF supprimé."); }catch(err){ toast(err.message); } break; }
+    case "pvsrc": S.pvAll=v==="tout"; render(); break;
     /* ---- Inscriptions : administration ---- */
     case "rgdesk": S.desk=true; render(); setTimeout(()=>{ const q=$("#desk-q"); q&&q.focus(); },30); break;
     case "rgdeskoff": S.desk=false; render(); break;
@@ -1282,7 +1390,7 @@ document.addEventListener("click",async e=>{
     case "login": { const name=$("#lg-name").value.trim(), pw=$("#lg-pw").value; if(!name){ $("#lg-err").innerHTML=`<div class="notice crit">Indiquez votre nom : il apparaîtra dans le journal des modifications.</div>`; return; }
       try{ const r=await api.login(pw,name); S.token=r.token; S.actor=r.name; ss.set("fapprog_auth",{token:r.token,name:r.name}); await reload(); }catch(err){ $("#lg-err").innerHTML=`<div class="notice crit">${esc(err.message)}</div>`; } break; }
     case "logout": S.token=null; S.data=null; ss.set("fapprog_auth",null); render(); break;
-    case "tab": S.tab=v; render(); window.scrollTo(0,0); break;
+    case "tab": S.tab=v; if(v==="apercu"){ try{ await loadPublic(); S.pdfMeta=await api.pdfInfo(); }catch(err){ toast(err.message); } } render(); window.scrollTo(0,0); break;
     case "day": S.day=v; render(); break;
     case "issues": S.issuesOpen=!S.issuesOpen; render(); break;
     case "edit": if(Date.now()-(S.justDragged||0)<400) return; closeAll(); openEditor(v); break;
@@ -1394,7 +1502,7 @@ document.addEventListener("input",e=>{
 document.addEventListener("change",e=>{
   if(e.target.dataset&&e.target.dataset.pf&&e.target.tagName==="SELECT"){ pfSet(e.target.dataset.pf,e.target.value); savePF(); return; }
   if(e.target.name==="pf-type"){ S.pf.type=e.target.value; savePF(); const y=window.scrollY; render(); window.scrollTo(0,y); return; }
-  if(e.target.id==="pdf-public"){ (async()=>{ try{ const c=clone(C()); c.pdfPublic=e.target.checked; await api.saveCongress(c); await reload(); await loadPublic(); render(); toast(e.target.checked?"Bouton « Programme PDF » visible par le public.":"Bouton « Programme PDF » masqué au public."); }catch(err){ toast(err.message); } })(); return; }
+  if(e.target.id==="pdf-public"){ if(e.target.checked&&!S.pdfMeta){ e.target.checked=false; toast("Générez d'abord le PDF."); return; } (async()=>{ try{ const c=clone(C()); c.pdfPublic=e.target.checked; await api.saveCongress(c); await reload(); await loadPublic(); render(); toast(e.target.checked?"Bouton « Programme PDF » visible par le public.":"Bouton « Programme PDF » masqué au public."); }catch(err){ toast(err.message); } })(); return; }
   if(e.target.id==="prop-open"){ (async()=>{ try{ const c=clone(C()); c.proposalsOpen=e.target.checked; await api.saveCongress(c); await reload(); toast(e.target.checked?"Formulaire ouvert aux présidents de section.":"Formulaire fermé."); }catch(err){ toast(err.message); } })(); return; }
   const id=e.target.id;
   const map={"f-status":"status","f-type":"type","fs-status":"status","fs-type":"type","fs-room":"room","fs-theme":"theme"};

@@ -19,7 +19,7 @@ const { Redis } = require('@upstash/redis');
 const PROG = require('../lib/programme.js');
 
 const NS = process.env.DB_PREFIX || 'prog10';
-const K = { congress: `${NS}:congress`, sessions: `${NS}:sessions`, persons: `${NS}:persons`, proposals: `${NS}:proposals`, regs: `${NS}:registrations`, audit: `${NS}:audit`, seq: `${NS}:seq:` };
+const K = { pdfMeta: `${NS}:pdf:meta`, pdfData: `${NS}:pdf:data`, congress: `${NS}:congress`, sessions: `${NS}:sessions`, persons: `${NS}:persons`, proposals: `${NS}:proposals`, regs: `${NS}:registrations`, audit: `${NS}:audit`, seq: `${NS}:seq:` };
 class UserError extends Error {}
 const fail = m => { throw new UserError(m); };
 
@@ -116,8 +116,44 @@ async function mailBadge(ctx, r, b) {
   try { await abstractsCall('programmeMail', r.email, `Votre inscription ${r.id} – ${c.short}`, text); return true; } catch (e) { console.error('mail badge', e.message); return false; }
 }
 
+/* ---- Programme PDF généré par l'administration (stocké en morceaux base64, servi par GET /api?pdf=1) ---- */
+async function pdfMeta() { const v = await db().get(K.pdfMeta); return v ? (typeof v === 'string' ? JSON.parse(v) : v) : null; }
+const PDF_MAX_CHUNKS = 24, PDF_MAX_CHUNK = 1000000;
+async function pdfUpload(a, uploadId, i, n, b64, info) {
+  uploadId = String(uploadId || '').replace(/[^a-z0-9]/gi, '').slice(0, 24); i = +i; n = +n;
+  if (!uploadId || !(n >= 1 && n <= PDF_MAX_CHUNKS) || !(i >= 0 && i < n)) fail('Envoi du PDF invalide.');
+  if (typeof b64 !== 'string' || !b64.length || b64.length > PDF_MAX_CHUNK || /[^A-Za-z0-9+/=]/.test(b64)) fail('Morceau de PDF invalide.');
+  const stage = `${NS}:pdf:stage:${uploadId}`;
+  await db().hset(stage, { [String(i)]: b64 }); await db().expire(stage, 3600);
+  if (i < n - 1) return { received: i + 1, total: n };
+  const parts = await db().hgetall(stage) || {};
+  for (let k = 0; k < n; k++) if (!parts[String(k)]) fail('PDF incomplet : relancez la génération.');
+  const head = Buffer.from(String(parts['0']).slice(0, 8), 'base64').toString('latin1');
+  if (!head.startsWith('%PDF')) fail('Le fichier envoyé n\'est pas un PDF.');
+  const size = Object.values(parts).reduce((t, x) => t + Math.floor(String(x).length * 3 / 4), 0);
+  await db().rename(stage, K.pdfData);
+  const meta = { id: uploadId, at: new Date().toISOString(), by: a, size, chunks: n,
+    source: info && info.source === 'tout' ? 'tout' : 'publie', sessions: Math.max(0, +(info && info.sessions) || 0), title: String(info && info.title || '').slice(0, 200) };
+  await db().set(K.pdfMeta, JSON.stringify(meta));
+  return meta;
+}
+async function pdfDelete() { await db().del(K.pdfData); await db().del(K.pdfMeta); return true; }
+async function servePdf(req, res, q) {
+  const meta = await pdfMeta(); const C = (await store.getCongress()) || PROG.defaultCongress();
+  let admin = false; if (q.get('t')) { try { auth(q.get('t')); admin = true; } catch (e) { admin = false; } }
+  if (!meta || (!C.pdfPublic && !admin)) { res.setHeader('Content-Type', 'text/plain; charset=utf-8'); return res.status(404).send('Programme PDF non disponible.'); }
+  const parts = await db().hgetall(K.pdfData) || {};
+  const buf = Buffer.concat(Array.from({ length: meta.chunks }, (_, k) => Buffer.from(String(parts[String(k)] || ''), 'base64')));
+  const name = 'programme-' + String(C.short || 'congres').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() + '.pdf';
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', (q.get('dl') ? 'attachment' : 'inline') + '; filename="' + name + '"');
+  res.setHeader('Content-Length', String(buf.length));
+  return res.status(200).send(buf);
+}
+
 const PUBLIC = {
-  getPublic: async () => { const d = await svc.getPublic(); d.congress.codeRequired = !!process.env.PROPOSAL_CODE; return d; },
+  getPublic: async () => { const d = await svc.getPublic(); d.congress.codeRequired = !!process.env.PROPOSAL_CODE;
+    const m = d.congress.pdfPublic ? await pdfMeta() : null; d.congress.pdf = m ? { at: m.at, size: m.size } : null; return d; },
   submitProposal: async (ctx, input, code) => {
     fail('La rubrique « Proposer une session » n\'est plus disponible.');
     await rateLimit(ctx.ip, 'prop', 20, 3600);
@@ -169,12 +205,16 @@ const ADMIN = {
   setRegStatus: (a, id, st) => svc.setRegStatus(a, id, st),
   deleteReg: (a, id) => svc.deleteReg(a, id),
   resendBadge: async (a, id, ctx) => { const r = await store.getReg(id); if (!r) fail('Inscription introuvable.'); const C = (await store.getCongress()) || PROG.defaultCongress(); const ok = await mailBadge(ctx, r, PROG.badgeView(r, C)); if (!ok) fail('Envoi impossible : vérifiez la liaison avec la plateforme des résumés (ABSTRACTS_URL, ABSTRACTS_LINK_KEY) et la configuration e-mail de celle-ci.'); return true; },
+  pdfUpload: (a, id, i, n, b64, info) => pdfUpload(a, id, i, n, b64, info),
+  pdfInfo: () => pdfMeta(),
+  pdfDelete: () => pdfDelete(),
   seedDemo: (a) => svc.seedDemo(a),
   clearProgramme: (a) => svc.clearProgramme(a)
 };
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
+  if (req.method === 'GET') { const q = new URL(req.url || '/', 'http://x').searchParams; if (q.get('pdf')) { try { return await servePdf(req, res, q); } catch (e) { console.error(e); res.setHeader('Content-Type', 'text/plain; charset=utf-8'); return res.status(500).send('Erreur : ' + e.message); } } }
   if (req.method === 'GET') return res.status(200).json({ ok: true, service: 'API programme scientifique FAP', db: !!(process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL), admin: !!process.env.ADMIN_PASSWORD });
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Méthode non autorisée.' });
   try {
