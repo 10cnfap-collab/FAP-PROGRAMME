@@ -287,6 +287,18 @@ tr.clk{cursor:pointer} tr.clk:hover td{background:var(--grid)}
 .tarifbox{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:10px;background:var(--soft);border:1px solid var(--line)}.tarifbox b{font-size:18px}
 .feegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:6px}.feegrid div{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column}.feegrid span{font-size:12px;color:var(--muted)}.feegrid b{font-size:16px}
 .pvframe{border:2px dashed var(--line);border-radius:16px;padding:10px 0 0;background:var(--bg)}.pvframe>.wrap{max-width:none;padding-left:10px;padding-right:10px}
+.rg-tabs{margin:2px 0}.rg-tabs button[aria-pressed="true"]{background:var(--ink);color:#fff}
+.st-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.st-kpis .kpi{display:flex;flex-direction:column;gap:2px}
+.st-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media (max-width:860px){.st-grid{grid-template-columns:1fr}}
+.st-h{font-size:15px;margin:0}.st-row{display:grid;grid-template-columns:minmax(90px,34%) 1fr auto;gap:10px;align-items:center;font-size:13px}
+.st-l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.st-bar{height:10px;background:var(--grid);border-radius:99px;overflow:hidden}.st-bar i{display:block;height:100%;background:var(--fap);border-radius:99px}.st-n{white-space:nowrap;text-align:right}
+.cm-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px;align-items:start}@media (max-width:960px){.cm-grid{grid-template-columns:1fr}}
+.cm-chk{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;cursor:pointer}.cm-found{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.cm-chip{background:var(--soft);color:var(--ink)}.cm-x{border:0;background:none;font-size:15px;line-height:1;cursor:pointer;color:var(--muted);padding:0 0 0 2px}
+.cm-vars{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}.cm-vars .btn{font-family:ui-monospace,monospace;font-size:12px}
+.cm-mail{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:#fff}.cm-subj{font-weight:700;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:8px}.cm-body{font-size:14px;line-height:1.55;max-height:420px;overflow:auto;word-break:break-word}
+.cm-prog{height:10px;background:var(--grid);border-radius:99px;overflow:hidden}.cm-prog i{display:block;height:100%;background:var(--ok,#15803d);transition:width .3s}
+.cm-h{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--grid);padding-bottom:6px}
 .feetable{width:100%;border-collapse:collapse}.feetable th,.feetable td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}.feetable th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}.feetable td:not(:first-child),.feetable th:not(:first-child){text-align:right}
 .regtypes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.regtype{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-weight:600;background:var(--card,#fff)}.regtype:has(input:checked){border-color:var(--accent,#0a72b3);box-shadow:inset 0 0 0 1px var(--accent,#0a72b3);background:var(--tint,#e8f2fb)}.regtype input{accent-color:var(--accent,#0a72b3)}
 .badgecard{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;color:#111;max-width:560px;width:100%;box-shadow:0 2px 10px rgba(0,0,0,.06)}
@@ -405,6 +417,9 @@ if(LIVE){
   api.pdfDelete=async()=>{ ls.set("pdfmeta",null); ls.set("pdfdata",null); return true; };
   api.pdfGetDemo=async()=>ls.get("pdfdata");
   const _gp=api.getPublic; api.getPublic=async()=>{ const d=await _gp(); const m=ls.get("pdfmeta"); d.congress.pdf=d.congress.pdfPublic&&m?{at:m.at,size:m.size}:null; return d; };
+  api.regMailSend=async items=>{ await new Promise(z=>setTimeout(z,250)); return items.map(x=>/echec/.test(x.to)?{to:x.to,ok:false,error:"Démonstration : échec simulé"}:{to:x.to,ok:true}); };
+  api.regMailLog=async e=>{ const h=ls.get("mails")||[]; h.unshift(Object.assign({at:new Date().toISOString(),by:actor()},e)); ls.set("mails",h.slice(0,100)); return true; };
+  api.regMailHistory=async()=>ls.get("mails")||[];
   api.resendBadge=async()=>{ throw new Error("Démonstration : l'envoi d'e-mails fonctionne une fois la plateforme en ligne et reliée à celle des résumés."); };
   api._boot=async()=>{ if(!(await store.sessions()).length && !ls.get("seeded")){ await svc.seedDemo("Démonstration"); ls.set("seeded",true); } };
 }
@@ -1391,6 +1406,7 @@ document.addEventListener("click",async e=>{
   if(e.target.closest("[data-stop]")&&t.tagName==="TR") return;
   const a=t.dataset.act, v=t.dataset.v;
   if(a==="scrim"){ if(e.target===t) (t.classList.contains("stacked")?closeModal():closeAll()); return; }
+  if(/^(rgtab|cm[a-z]+)$/.test(a)) return regComm(a,v);
   if(a==="ev"||a==="psession"){ if(S.mode==="public"||(S.mode==="admin"&&S.tab==="apercu")) pubSessionModal(v); return; }
   switch(a){
     case "mode": if(v==="proposer") v="public"; S.mode=v; if(v==="proposer") S.pfDone=null; if(v==="inscription") S.rfDone=null; try{ history.replaceState(null,"","#"+(v==="admin"?"admin":v==="proposer"?"proposer":v==="inscription"?"inscription":"programme")); }catch(_){}
@@ -1679,7 +1695,8 @@ function aRegs(){
   const L=regFiltered(), R0=P.regConfig(C()), link=location.href.split("#")[0]+"#inscription";
   return `<div class="row" style="flex-wrap:wrap;gap:8px"><div><span class="eyebrow">Inscriptions</span><h1 class="h1" style="margin:2px 0 0">Participants au congrès</h1></div><span class="spacer"></span>
       <button class="btn" data-act="rgdesk">Mode accueil</button><button class="btn ghost" data-act="rgnew">+ Inscription sur place</button><button class="btn ghost" data-act="rgcsv">Exporter (CSV)</button></div>
-    ${regKpis()}
+    <div class="seg rg-tabs" role="tablist" aria-label="Rubriques des inscriptions">${[["liste","Liste des inscrits"],["stats","Statistiques"],["comm","Communication (e-mails)"]].map(([k,l])=>`<button type="button" role="tab" data-act="rgtab" data-v="${k}" aria-pressed="${(S.rgTab||"liste")===k}">${l}</button>`).join("")}</div>
+    ${S.rgTab==="stats"?aRegStats():S.rgTab==="comm"?aRegComm():`${regKpis()}
     <details class="card"><summary><b>Réglages des inscriptions</b> <span class="small muted">· formulaire ${R0.open?"ouvert":"fermé"} · lien public : ${esc(link)}</span></summary>
       <div class="stack" style="margin-top:10px"><label class="switch"><input type="checkbox" id="rg-open"${R0.open?" checked":""}> Formulaire d'inscription en ligne ouvert</label>
       <div class="table-wrap"><table class="feetable"><thead><tr><th>Catégorie</th><th>Sans déjeuner (${esc(R0.currency)})</th><th>Avec déjeuner (${esc(R0.currency)})</th></tr></thead><tbody>${Object.entries(P.REG_TARIFS).map(([k,l])=>`<tr><td>${esc(l)}</td><td><input class="in mono" type="number" min="0" step="500" id="fee-${k}" value="${R0.fees[k]}" aria-label="${esc(l)} sans déjeuner" style="max-width:130px;margin-left:auto"></td><td><input class="in mono" type="number" min="0" step="500" id="feel-${k}" value="${R0.feesLunch[k]}" aria-label="${esc(l)} avec déjeuner" style="max-width:130px;margin-left:auto"></td></tr>`).join("")}</tbody></table></div>
@@ -1691,13 +1708,203 @@ function aRegs(){
       <select class="sel" id="rg-p" aria-label="Paiement" style="width:auto"><option value="">Tous paiements</option><option value="du"${S.rgP==="du"?" selected":""}>Reste à payer</option><option value="paye"${S.rgP==="paye"?" selected":""}>Payé</option></select>
       <select class="sel" id="rg-h" aria-label="Présence" style="width:auto"><option value="">Présents et absents</option><option value="oui"${S.rgH==="oui"?" selected":""}>Présents</option><option value="non"${S.rgH==="non"?" selected":""}>Pas encore arrivés</option></select>
       <select class="sel" id="rg-s" aria-label="Statut" style="width:auto"><option value="">Inscriptions actives</option><option value="all"${S.rgS==="all"?" selected":""}>Y compris annulées</option></select></div>
-      <div class="small muted">${L.length} inscription(s)</div>
+      <div class="row" style="gap:8px"><span class="small muted">${L.length} inscription(s)</span><span class="spacer"></span>${L.length?`<button class="btn subtle sm" data-act="cmlist">✉ Écrire à ces ${L.length} inscrit(s)</button>`:""}</div>
       <div class="tw"><table><thead><tr><th>N°</th><th>Participant</th><th>Catégorie · établissement</th><th>Tarif</th><th>Paiement</th><th>Présence</th><th></th></tr></thead><tbody>
       ${L.map(r=>`<tr${r.status==="annulee"?' style="opacity:.55"':""}><td class="mono">${esc(r.id)}</td><td><b>${esc(regName(r))}</b><div class="tiny muted">${esc(r.email)}${r.phone?" · "+esc(r.phone):""}${r.lunch?` · <b style="color:#8a5a00">Déjeuner</b>`:""}${r.whatsapp==="oui"?` · <b style="color:#15803d">WhatsApp</b>`:r.whatsappNo?` · <b style="color:#15803d">WhatsApp ${esc(r.whatsappNo)}</b>`:r.whatsapp==="non"?" · pas de WhatsApp":""}</div>${r.abstractRef?`<div class="tiny mono">${esc(r.abstractRef)}${r.decision?" · "+esc(r.decision):""}</div>`:""}</td>
         <td class="small">${esc(r.category)}<div class="tiny muted">${esc(r.institution)}${r.wilaya?" · "+esc(r.wilaya):""}</div></td><td class="small">${esc(r.tarifLabel)}<div class="mono">${esc(money(r.amount))}</div>${r.source==="sur_place"?`<div class="tiny muted">sur place</div>`:""}</td>
-        <td>${payCell(r)}</td><td>${presCell(r)}</td><td class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn subtle sm" data-act="rgbadge" data-v="${esc(r.id)}">Badge</button><button class="btn subtle sm" data-act="rgedit" data-v="${esc(r.id)}">Modifier</button></td></tr>`).join("")||`<tr><td colspan="7" class="muted">Aucune inscription.</td></tr>`}
-      </tbody></table></div></div>`;
+        <td>${payCell(r)}</td><td>${presCell(r)}</td><td class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn subtle sm" data-act="cmone" data-v="${esc(r.id)}" title="Écrire un e-mail personnalisé" aria-label="Écrire à ${esc(regName(r))}">✉</button><button class="btn subtle sm" data-act="rgbadge" data-v="${esc(r.id)}">Badge</button><button class="btn subtle sm" data-act="rgedit" data-v="${esc(r.id)}">Modifier</button></td></tr>`).join("")||`<tr><td colspan="7" class="muted">Aucune inscription.</td></tr>`}
+      </tbody></table></div></div>`}`;
 }
+/* ===================== Inscriptions : statistiques ===================== */
+const rgActive=()=>regs().filter(r=>r.status!=="annulee");
+function stBars(title,rows,opt={}){
+  const tot=opt.total||rows.reduce((t,x)=>t+x[1],0)||1, max=Math.max(1,...rows.map(x=>x[1]));
+  return `<div class="card stack st-card"><h3 class="st-h">${esc(title)}</h3>${rows.length?rows.map(([l,n,ex])=>`<div class="st-row"><span class="st-l" title="${esc(l)}">${esc(l||"Non renseigné")}</span><span class="st-bar"><i style="width:${(n/max*100).toFixed(1)}%"></i></span><span class="st-n mono">${n}<span class="tiny muted"> · ${Math.round(n/tot*100)} %</span>${ex?`<span class="tiny muted"> · ${esc(ex)}</span>`:""}</span></div>`).join(""):`<p class="small muted" style="margin:0">Aucune donnée.</p>`}</div>`;
+}
+const stCount=(L,f)=>{ const m=new Map(); L.forEach(r=>{ const k=f(r)||""; m.set(k,(m.get(k)||0)+1); }); return [...m.entries()].sort((a,b)=>b[1]-a[1]); };
+function stTimeline(L){
+  const m=new Map(); L.forEach(r=>{ const d=String(r.createdAt||"").slice(0,10); if(d) m.set(d,(m.get(d)||0)+1); });
+  const days=[...m.keys()].sort(); if(!days.length) return "";
+  const first=new Date(days[0]+"T12:00:00"), last=new Date(days[days.length-1]+"T12:00:00"), seq=[];
+  for(let d=new Date(first); d<=last; d.setDate(d.getDate()+1)) seq.push(d.toISOString().slice(0,10));
+  let cum=0; const pts=seq.map(d=>{ cum+=m.get(d)||0; return [d,m.get(d)||0,cum]; });
+  const W=760,H=180,pl=36,pr=12,pt=12,pb=26, mx=Math.max(1,cum), mxd=Math.max(1,...pts.map(p=>p[1])), n=pts.length;
+  const x=i=>pl+(n===1?(W-pl-pr)/2:i*(W-pl-pr)/(n-1)), y=v=>pt+(H-pt-pb)*(1-v/mx), bw=Math.max(2,Math.min(18,(W-pl-pr)/n*.7));
+  const path=pts.map((p,i)=>(i?"L":"M")+x(i).toFixed(1)+" "+y(p[2]).toFixed(1)).join(" ");
+  const ticks=[0,Math.round(mx/2),mx], lab=d=>new Date(d+"T12:00:00").toLocaleDateString("fr-FR",{day:"numeric",month:"short"});
+  const step=Math.max(1,Math.ceil(n/8));
+  return `<div class="card stack st-card" style="grid-column:1/-1"><h3 class="st-h">Évolution des inscriptions <span class="tiny muted">· barres : par jour (max ${mxd}) · courbe : cumul (${cum})</span></h3>
+  <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Inscriptions par jour et cumul" style="width:100%;height:auto">
+   ${ticks.map(t=>`<line x1="${pl}" x2="${W-pr}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/><text x="${pl-6}" y="${y(t)+4}" font-size="10" text-anchor="end" fill="var(--muted)">${t}</text>`).join("")}
+   ${pts.map((p,i)=>p[1]?`<rect x="${(x(i)-bw/2).toFixed(1)}" y="${(pt+(H-pt-pb)*(1-p[1]/mxd*.45)).toFixed(1)}" width="${bw.toFixed(1)}" height="${((H-pt-pb)*p[1]/mxd*.45).toFixed(1)}" fill="var(--soft)" stroke="var(--fap)" stroke-width=".5"><title>${lab(p[0])} : ${p[1]} inscription(s)</title></rect>`:"").join("")}
+   <path d="${path}" fill="none" stroke="var(--fap)" stroke-width="2.2"/>
+   ${pts.map((p,i)=>i%step===0||i===n-1?`<text x="${x(i)}" y="${H-8}" font-size="10" text-anchor="middle" fill="var(--muted)">${lab(p[0])}</text>`:"").join("")}
+  </svg></div>`;
+}
+function aRegStats(){
+  const all=regs(), A=rgActive(), cur=RC().currency, sum=L=>L.reduce((t,r)=>t+(+r.amount||0),0);
+  const due=sum(A), got=sum(A.filter(r=>r.paid)), pay=A.filter(r=>+r.amount>0), free=A.filter(r=>!(+r.amount>0)), pres=A.filter(r=>r.checkedIn), lun=A.filter(r=>r.lunch);
+  const pct=(a,b)=>b?Math.round(a/b*100)+" %":"—";
+  const k=(n,l,s)=>`<div class="kpi"><b>${n}</b><span>${esc(l)}</span>${s?`<span class="tiny muted">${esc(s)}</span>`:""}</div>`;
+  const types=Object.entries(P.REG_TYPES).map(([t,l])=>{ const L=A.filter(r=>r.regType===t); return [l,L.length,money(sum(L),cur)]; });
+  const tar=Object.entries(P.REG_TARIFS).map(([t,l])=>{ const L=A.filter(r=>r.tarif===t); return [l,L.length,money(sum(L),cur)]; }).filter(x=>x[1]);
+  const cross=Object.entries(P.REG_TYPES).map(([t,l])=>{ const L=A.filter(r=>r.regType===t); return [l,L.filter(r=>!r.lunch).length,L.filter(r=>r.lunch).length,L.length,sum(L)]; });
+  const modes=stCount(A.filter(r=>r.paid&&+r.amount>0),r=>P.REG_PAY_MODES[r.payMode]||r.payMode||"Non précisé").map(([l,n])=>[l,n,money(sum(A.filter(r=>r.paid&&+r.amount>0&&(P.REG_PAY_MODES[r.payMode]||r.payMode||"Non précisé")===l)),cur)]);
+  const presDay=stCount(pres,r=>r.checkedInAt?fmtDay(String(r.checkedInAt).slice(0,10),{weekday:"long",day:"numeric",month:"long"}):"Date inconnue");
+  return `<div class="row" style="gap:8px;flex-wrap:wrap"><p class="small muted" style="margin:0">Inscriptions actives (hors annulées) · ${all.length-A.length} annulée(s) · données au ${new Date().toLocaleString("fr-FR",{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})}</p><span class="spacer"></span><button class="btn ghost sm" data-act="cmstatcsv">Exporter les statistiques (CSV)</button></div>
+  <div class="kpis st-kpis">${k(A.length,"inscrits",`${A.filter(r=>r.source==="sur_place").length} sur place · ${A.filter(r=>r.source!=="sur_place").length} en ligne`)}${k(pres.length,"présents",pct(pres.length,A.length)+" des inscrits")}${k(lun.length,"avec déjeuner J1 + J2",pct(lun.length,A.length)+" · "+(A.length-lun.length)+" sans")}${k(free.length,"gratuits",`${A.filter(r=>r.tarif==="oral").length} orateurs · ${A.filter(r=>r.tarif==="boursier").length} boursiers`)}
+    ${k(esc(money(got,cur)),"encaissés",pct(got,due)+" du montant attendu")}${k(esc(money(due-got,cur)),"reste à encaisser",`${pay.filter(r=>!r.paid).length} personne(s) n'ont pas encore payé`)}${k(esc(money(due,cur)),"montant attendu",`${pay.length} inscription(s) payantes`)}${k(A.filter(r=>r.whatsapp==="oui"||r.whatsappNo).length,"joignables par WhatsApp",pct(A.filter(r=>r.whatsapp==="oui"||r.whatsappNo).length,A.length))}</div>
+  <div class="st-grid">
+    ${stTimeline(A)}
+    <div class="card stack st-card" style="grid-column:1/-1"><h3 class="st-h">Catégorie × formule</h3><div class="table-wrap"><table class="feetable"><thead><tr><th>Catégorie</th><th>Sans déjeuner</th><th>Avec déjeuner</th><th>Total</th><th>Montant attendu</th></tr></thead><tbody>
+      ${cross.map(x=>`<tr><td>${esc(x[0])}</td><td class="mono">${x[1]}</td><td class="mono">${x[2]}</td><td class="mono"><b>${x[3]}</b></td><td class="mono">${esc(money(x[4],cur))}</td></tr>`).join("")}
+      <tr><td><b>Total</b></td><td class="mono"><b>${A.length-lun.length}</b></td><td class="mono"><b>${lun.length}</b></td><td class="mono"><b>${A.length}</b></td><td class="mono"><b>${esc(money(due,cur))}</b></td></tr></tbody></table></div></div>
+    ${stBars("Catégorie d'inscription",types,{total:A.length})}
+    ${stBars("Tarif appliqué",tar,{total:A.length})}
+    ${stBars("Profession",stCount(A,r=>r.category),{total:A.length})}
+    ${stBars("Wilaya (15 premières)",stCount(A,r=>r.wilaya).slice(0,15),{total:A.length})}
+    ${stBars("Établissement (10 premiers)",stCount(A,r=>r.institution).slice(0,10),{total:A.length})}
+    ${stBars("Paiements reçus par mode",modes)}
+    ${stBars("Présence à l'accueil",presDay.length?presDay:[["Personne n'est encore arrivé",0]],{total:A.length})}
+    ${stBars("Communicants inscrits",[["Communication orale",A.filter(r=>r.decision==="orale").length],["Poster",A.filter(r=>r.decision==="poster").length],["Sans communication",A.filter(r=>!r.decision).length]],{total:A.length})}
+  </div>`;
+}
+function statCsv(){
+  const A=rgActive(), sum=L=>L.reduce((t,r)=>t+(+r.amount||0),0), rows=[["Rubrique","Valeur","Effectif","Montant (DA)"]];
+  rows.push(["Total","Inscrits actifs",A.length,sum(A)],["Total","Encaissé",A.filter(r=>r.paid).length,sum(A.filter(r=>r.paid))],["Total","Présents",A.filter(r=>r.checkedIn).length,""],["Total","Avec déjeuner J1+J2",A.filter(r=>r.lunch).length,""]);
+  Object.entries(P.REG_TYPES).forEach(([t,l])=>{ const L=A.filter(r=>r.regType===t); rows.push(["Catégorie",l,L.length,sum(L)],["Catégorie × formule",l+" · sans déjeuner",L.filter(r=>!r.lunch).length,sum(L.filter(r=>!r.lunch))],["Catégorie × formule",l+" · avec déjeuner",L.filter(r=>r.lunch).length,sum(L.filter(r=>r.lunch))]); });
+  Object.entries(P.REG_TARIFS).forEach(([t,l])=>{ const L=A.filter(r=>r.tarif===t); rows.push(["Tarif",l,L.length,sum(L)]); });
+  stCount(A,r=>r.category).forEach(([l,n])=>rows.push(["Profession",l||"Non renseigné",n,""]));
+  stCount(A,r=>r.wilaya).forEach(([l,n])=>rows.push(["Wilaya",l||"Non renseigné",n,""]));
+  const csv="﻿"+rows.map(x=>x.map(v=>{ v=String(v??""); return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }).join(";")).join("\r\n");
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})); a.download="statistiques-inscriptions-"+new Date().toISOString().slice(0,10)+".csv"; document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* ===================== Inscriptions : communication par e-mail ===================== */
+const CM_TPL={
+  libre:{label:"Message libre",subject:"",body:"Bonjour {salutation},\n\n\n\nBien cordialement,"},
+  paiement:{label:"Rappel de paiement",preset:{pay:"du"},subject:"Rappel : règlement de votre inscription {numero} – {congres_court}",body:"Bonjour {salutation},\n\nVotre inscription au {congres} est bien enregistrée sous le numéro {numero} ({tarif}).\n\nIl vous reste à régler : {reste}.\n{modalites}\n\nVotre badge : {badge}\n\nAu plaisir de vous accueillir le {dates}, {lieu}.\n\nBien cordialement,"},
+  rappel:{label:"Rappel avant le congrès (badge)",subject:"J-2 : votre badge pour le {congres_court}",body:"Bonjour {salutation},\n\nLe {congres} se tient le {dates}, {lieu}. Nous avons hâte de vous y accueillir.\n\nVotre numéro d'inscription : {numero}\nFormule : {formule}\nVotre badge (à présenter à l'accueil, sur téléphone ou imprimé) : {badge}\n\nSituation de paiement : {statut_paiement}.\n\nLe programme complet est disponible en ligne : {programme}\n\nÀ très bientôt,"},
+  communicant:{label:"Information aux communicants",preset:{types:["oral","poster"]},subject:"Votre communication {reference} au {congres_court}",body:"Bonjour {salutation},\n\nVous êtes inscrit(e) comme {categorie} pour la communication {reference} « {titre_resume} ».\n\nMerci de consulter le programme pour connaître votre session, votre salle et votre horaire : {programme}\n\nBien cordialement,"},
+  merci:{label:"Remerciement après le congrès",preset:{pres:"oui"},subject:"Merci pour votre participation au {congres_court}",body:"Bonjour {salutation},\n\nMerci d'avoir participé au {congres}. Votre présence a contribué à la réussite de cette édition.\n\nAu plaisir de vous retrouver lors de nos prochains rendez-vous,"}
+};
+const CM_VARS=[["salutation","Dr Rania ZENNAKI (ou « Madame, Monsieur »)"],["civilite","Dr / Pr"],["prenom","Prénom"],["nom","NOM"],["numero","N° d'inscription"],["categorie","Catégorie d'inscription"],["profession","Profession"],["etablissement","Établissement"],["tarif","Tarif"],["montant","Montant"],["reste","Reste à payer"],["statut_paiement","réglé / à régler / gratuit"],["formule","Avec / sans déjeuner"],["badge","Lien du badge"],["reference","Réf. du résumé"],["titre_resume","Titre du résumé"],["congres","Nom du congrès"],["congres_court","Nom court"],["dates","Dates"],["lieu","Lieu"],["programme","Lien du programme"],["modalites","Modalités de paiement"]];
+function cmState(){ if(!S.cm) S.cm={mode:"groupe",f:{types:[],lunch:"",pay:"",pres:"",src:"",cancel:false},ids:[],free:"",tpl:"libre",subject:CM_TPL.libre.subject,body:CM_TPL.libre.body,test:(()=>{ try{ return localStorage.getItem("fapprog.cmtest")||""; }catch(_){ return ""; } })(),pq:"",run:null,hist:null}; return S.cm; }
+function cmVars(r){
+  const c=C(), R0=RC(), cur=R0.currency, d=c.days||[], base=location.href.split("#")[0];
+  const dates=d.length?fmtDay(d[0].date,{day:"numeric"})+(d.length>1?"–"+fmtDay(d[d.length-1].date,{day:"numeric",month:"long",year:"numeric"}):""):"";
+  const reg=!!(r&&r.id), full=reg?regName(r):"";
+  return { salutation:full||"Madame, Monsieur", civilite:reg?r.title||"":"", prenom:reg?r.firstName||"":"", nom:reg?r.lastName||"":"", numero:reg?r.id:"", categorie:reg?(P.REG_TYPES[r.regType]||""):"", profession:reg?r.category||"":"", etablissement:reg?r.institution||"":"",
+    tarif:reg?r.tarifLabel||"":"", montant:reg?money(r.amount,cur):"", reste:reg?(+r.amount>0&&!r.paid?money(r.amount,cur):"rien (réglé)"):"", statut_paiement:reg?(!(+r.amount>0)?"inscription gratuite":r.paid?"réglé":"à régler ("+money(r.amount,cur)+")"):"",
+    formule:reg?(r.lunch?"avec déjeuner (J1 + J2)":"sans déjeuner"):"", badge:reg&&r.token?base+"#badge/"+r.token:"", reference:reg?r.abstractRef||"":"", titre_resume:reg?r.abstractTitle||"":"",
+    congres:c.name||"", congres_court:c.short||"", dates, lieu:[c.venue,c.city].filter(Boolean).join(", "), programme:base+"#programme", modalites:R0.payInfo||"" };
+}
+const cmFill=(tpl,r)=>String(tpl||"").replace(/\{([a-z_]+)\}/g,(m,k)=>{ const v=cmVars(r); return k in v?v[k]:m; }).replace(/[ \t]+\n/g,"\n");
+const cmEmailOk=e=>/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e||"").trim());
+function cmRecipients(){
+  const m=cmState(), seen=new Set(), out=[], add=(r)=>{ const e=String(r.email||"").trim().toLowerCase(); if(!cmEmailOk(e)||seen.has(e)) return; seen.add(e); out.push(r.id?r:{email:e}); };
+  if(m.mode==="groupe"){ const f=m.f; regs().filter(r=>(f.cancel||r.status!=="annulee")&&(!f.types.length||f.types.includes(r.regType))&&(!f.lunch||(f.lunch==="oui")===!!r.lunch)
+      &&(!f.pay||(f.pay==="du"?(+r.amount>0&&!r.paid):f.pay==="paye"?(+r.amount>0&&r.paid):!(+r.amount>0)))&&(!f.pres||(f.pres==="oui")===!!r.checkedIn)&&(!f.src||(f.src==="sur_place")===(r.source==="sur_place"))).forEach(add); }
+  if(m.mode==="individuel") m.ids.forEach(id=>{ const r=regs().find(x=>x.id===id); if(r) add(r); });
+  if(m.mode==="libre") String(m.free||"").split(/[\s,;]+/).filter(Boolean).forEach(e=>{ const r=regs().find(x=>String(x.email||"").toLowerCase()===e.toLowerCase()&&x.status!=="annulee"); add(r||{email:e}); });
+  return out;
+}
+const cmInvalid=()=>{ const m=cmState(); return m.mode==="libre"?String(m.free||"").split(/[\s,;]+/).filter(x=>x&&!cmEmailOk(x)):[]; };
+function cmPreviewHtml(){
+  const m=cmState(), L=cmRecipients(), r=L[0], s=cmFill(m.subject,r), b=cmFill(m.body,r), left=(String(m.subject)+String(m.body)).match(/\{[a-z_]+\}/g)||[];
+  const unknown=[...new Set(left.filter(x=>!(x.slice(1,-1) in cmVars(null))))];
+  const emptyFree=L.some(x=>!x.id)&&/\{(prenom|nom|numero|badge|tarif|montant|reste|reference|titre_resume|formule|statut_paiement|civilite|categorie|profession|etablissement)\}/.test(m.subject+m.body);
+  return `<div class="small muted">Aperçu pour <b>${r?esc(r.id?regName(r)+" <"+r.email+">":r.email):"—"}</b>${L.length>1?` (1er des ${L.length} destinataires)`:""}</div>
+   <div class="cm-mail"><div class="cm-subj">${esc(s)||'<span class="muted">(objet vide)</span>'}</div><div class="cm-body">${esc(b).replace(/\n/g,"<br>")}</div><div class="tiny muted" style="margin-top:8px">+ en-tête et signature du congrès ajoutés automatiquement</div></div>
+   ${unknown.length?`<div class="notice warn small">Variable(s) inconnue(s), laissée(s) telle(s) quelle(s) : ${esc(unknown.join(", "))}</div>`:""}
+   ${emptyFree?`<div class="notice warn small">Certaines adresses ne correspondent à aucune inscription : les variables personnelles (prénom, n°, badge…) y seront vides. Utilisez plutôt {salutation}.</div>`:""}`;
+}
+function aRegComm(){
+  const m=cmState(), L=cmRecipients(), bad=cmInvalid(), f=m.f, run=m.run;
+  const chk=(k,l)=>`<label class="cm-chk"><input type="checkbox" data-cmtype="${k}"${f.types.includes(k)?" checked":""}> ${esc(l)}</label>`;
+  const sel=(k,opts)=>`<select class="sel" data-cmf="${k}" style="width:auto">${opts.map(([v,l])=>`<option value="${v}"${f[k]===v?" selected":""}>${esc(l)}</option>`).join("")}</select>`;
+  const q=String(m.pq||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,""), found=q.length>=2?regs().filter(r=>!m.ids.includes(r.id)&&[r.id,r.firstName,r.lastName,r.email,r.abstractRef,r.institution].join(" ").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").includes(q)).slice(0,8):[];
+  const who=m.mode==="groupe"?`<div class="stack" style="gap:8px"><div class="row" style="gap:12px;flex-wrap:wrap">${Object.entries(P.REG_TYPES).map(([k,l])=>chk(k,l)).join("")}<span class="tiny muted">(aucune case = toutes les catégories)</span></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${sel("lunch",[["","Toutes formules"],["oui","Avec déjeuner"],["non","Sans déjeuner"]])}${sel("pay",[["","Tous paiements"],["du","Reste à payer"],["paye","Payé"],["gratuit","Gratuit"]])}${sel("pres",[["","Présents et absents"],["oui","Présents"],["non","Pas encore arrivés"]])}${sel("src",[["","En ligne et sur place"],["en_ligne","Inscrits en ligne"],["sur_place","Inscrits sur place"]])}
+      <label class="cm-chk"><input type="checkbox" data-cmf="cancel"${f.cancel?" checked":""}> inclure les annulées</label></div></div>`
+    :m.mode==="individuel"?`<div class="stack" style="gap:8px"><input class="in" id="cm-pq" placeholder="Chercher un participant : nom, n°, e-mail, référence…" value="${esc(m.pq||"")}" autocomplete="off">
+      ${found.length?`<div class="cm-found">${found.map(r=>`<button class="btn subtle sm" data-act="cmadd" data-v="${esc(r.id)}">+ ${esc(r.id)} · ${esc(regName(r))} <span class="tiny muted">${esc(r.email)}</span></button>`).join("")}</div>`:q.length>=2?`<span class="tiny muted">Aucun participant trouvé.</span>`:""}
+      <div class="row" style="gap:6px;flex-wrap:wrap">${m.ids.map(id=>{ const r=regs().find(x=>x.id===id); return r?`<span class="pill cm-chip">${esc(r.id)} · ${esc(regName(r))} <button class="cm-x" data-act="cmdel" data-v="${esc(id)}" aria-label="Retirer">×</button></span>`:""; }).join("")||`<span class="tiny muted">Aucun destinataire choisi.</span>`}</div></div>`
+    :`<div class="stack" style="gap:6px"><textarea class="ta" id="cm-free" rows="3" placeholder="Collez des adresses e-mail, séparées par des virgules, des espaces ou des retours à la ligne (inscrits ou non).">${esc(m.free||"")}</textarea>
+      ${bad.length?`<div class="notice warn small">Adresse(s) ignorée(s), format invalide : ${esc(bad.slice(0,8).join(", "))}${bad.length>8?"…":""}</div>`:""}<span class="tiny muted">Si l'adresse appartient à un inscrit, le message est personnalisé avec ses informations.</span></div>`;
+  const prog=run?`<div class="card stack cm-run"><div class="row"><b>${run.done?"Envoi terminé":"Envoi en cours…"}</b><span class="spacer"></span>${run.done?"":`<button class="btn ghost sm" data-act="cmstop">Arrêter</button>`}</div>
+      <div class="cm-prog"><i style="width:${(run.sent+run.failed.length)/Math.max(1,run.total)*100}%"></i></div>
+      <div class="small">${run.sent} envoyé(s) · ${run.failed.length} échec(s) · ${run.total} au total${run.stopped?" · arrêté":""}</div>
+      ${run.failed.length?`<details><summary class="small">Voir les échecs</summary><div class="tiny">${run.failed.slice(0,50).map(x=>esc(x.to+" : "+x.error)).join("<br>")}</div></details>${run.done?`<button class="btn sm" data-act="cmretry">Renvoyer aux ${run.failed.length} échec(s)</button>`:""}`:""}</div>`:"";
+  return `<div class="cm-grid">
+   <div class="stack">
+    <div class="card stack"><h3 class="st-h">1. Destinataires</h3>
+      <div class="seg" role="tablist">${[["groupe","Groupe (filtres)"],["individuel","Personnes choisies"],["libre","Adresses libres"]].map(([k,l])=>`<button type="button" data-act="cmmode" data-v="${k}" aria-pressed="${m.mode===k}">${l}</button>`).join("")}</div>
+      ${who}
+      <div class="notice ${L.length?"info":"warn"} small"><b>${L.length}</b> destinataire(s)${L.length?" (doublons d'adresse retirés)":""}</div></div>
+    <div class="card stack"><h3 class="st-h">2. Message</h3>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><label class="lbl" for="cm-tpl" style="margin:0">Modèle</label><select class="sel" id="cm-tpl" style="width:auto">${Object.entries(CM_TPL).map(([k,t])=>`<option value="${k}"${m.tpl===k?" selected":""}>${esc(t.label)}</option>`).join("")}</select><span class="tiny muted">Le modèle remplace l'objet et le texte${m.mode==="groupe"?" et règle les filtres":""}.</span></div>
+      <div><label class="lbl" for="cm-subj">Objet</label><input class="in" id="cm-subj" value="${esc(m.subject)}" maxlength="200"></div>
+      <div><label class="lbl" for="cm-body">Texte</label><textarea class="ta" id="cm-body" rows="12" maxlength="4800">${esc(m.body)}</textarea></div>
+      <details><summary class="small"><b>Variables de personnalisation</b> — cliquez pour insérer</summary><div class="cm-vars">${CM_VARS.map(([k,l])=>`<button class="btn subtle sm" data-act="cmvar" data-v="${k}" title="${esc(l)}">{${k}}</button>`).join("")}</div></details></div>
+   </div>
+   <div class="stack">
+    <div class="card stack"><h3 class="st-h">3. Aperçu</h3><div id="cm-prev" class="stack" style="gap:8px">${cmPreviewHtml()}</div></div>
+    <div class="card stack"><h3 class="st-h">4. Envoi</h3>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><div style="flex:1;min-width:200px"><label class="lbl" for="cm-test">Envoyer d'abord un test à</label><input class="in" id="cm-test" type="email" placeholder="votre adresse e-mail" value="${esc(m.test||"")}"></div><button class="btn ghost" data-act="cmtest"${run&&!run.done?" disabled":""}>Envoyer le test</button></div>
+      <button class="btn" data-act="cmsend"${!L.length||(run&&!run.done)?" disabled":""}>Envoyer à ${L.length} destinataire(s)</button>
+      <p class="tiny muted" style="margin:0">Les e-mails partent par le service d'envoi de la plateforme des résumés (même expéditeur, avec l'en-tête du congrès), par paquets de 5. Pensez au quota journalier de votre compte d'envoi (Brevo gratuit : 300 e-mails par jour).</p></div>
+    ${prog}
+    <div class="card stack"><div class="row"><h3 class="st-h" style="margin:0">Historique des envois</h3><span class="spacer"></span><button class="btn subtle sm" data-act="cmhist">${m.hist?"Actualiser":"Afficher"}</button></div>
+      ${m.hist?(m.hist.length?`<div class="stack" style="gap:6px">${m.hist.slice(0,30).map((h,i)=>`<div class="cm-h"><div style="flex:1;min-width:0"><b class="small">${esc(h.subject)}</b><div class="tiny muted">${esc(new Date(h.at).toLocaleString("fr-FR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}))} · ${esc(h.by||"")} · ${h.sent} envoyé(s)${h.failed?" · "+h.failed+" échec(s)":""} · ${esc(h.target||"")}</div></div><button class="btn subtle sm" data-act="cmreuse" data-v="${i}">Réutiliser</button></div>`).join("")}</div>`:`<span class="small muted">Aucun envoi enregistré.</span>`):""}</div>
+   </div></div>`;
+}
+function cmTargetLabel(){ const m=cmState(), f=m.f; if(m.mode==="individuel") return "personnes choisies"; if(m.mode==="libre") return "adresses libres";
+  return ["groupe",f.types.length?f.types.map(t=>P.REG_TYPES[t]).join("/"):"toutes catégories",f.lunch&&(f.lunch==="oui"?"avec déjeuner":"sans déjeuner"),f.pay&&({du:"reste à payer",paye:"payé",gratuit:"gratuit"})[f.pay],f.pres&&(f.pres==="oui"?"présents":"absents"),f.src&&(f.src==="sur_place"?"sur place":"en ligne")].filter(Boolean).join(" · "); }
+const cmRefreshPrev=()=>{ const p=$("#cm-prev"); if(p) p.innerHTML=cmPreviewHtml(); };
+function cmRedraw(focusId){ const el=focusId&&$("#"+focusId), pos=el&&el.selectionStart; render(); const n=focusId&&$("#"+focusId); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(_){} } }
+async function cmSendList(list,isTest){
+  const m=cmState(); if(!m.subject.trim()) return toast("Indiquez un objet."); if(!m.body.trim()) return toast("Le texte est vide.");
+  if(isTest){ const to=String(m.test||"").trim(); if(!cmEmailOk(to)) return toast("Adresse de test invalide.");
+    try{ localStorage.setItem("fapprog.cmtest",to); }catch(_){}
+    const r=cmRecipients()[0]; try{ const res=await api.regMailSend([{to,subject:"[TEST] "+cmFill(m.subject,r),text:cmFill(m.body,r)}]); toast(res[0]&&res[0].ok?"E-mail de test envoyé à "+to+".":"Échec du test : "+((res[0]&&res[0].error)||"erreur inconnue"),6000); }catch(e){ toast(e.message,7000); } return; }
+  if(!list.length) return;
+  if(!confirm(`Envoyer « ${cmFill(m.subject,list[0])} » à ${list.length} destinataire(s) ?`)) return;
+  const run=m.run={total:list.length,sent:0,failed:[],done:false,stopped:false,subject:m.subject,body:m.body,list}; render();
+  const B=5;
+  for(let i=0;i<list.length;i+=B){
+    if(run.stopped) break;
+    const chunk=list.slice(i,i+B), items=chunk.map(r=>({to:r.email,subject:cmFill(run.subject,r),text:cmFill(run.body,r),regId:r.id||""}));
+    let res=null;
+    for(let k=0;k<2&&!res;k++){ try{ res=await api.regMailSend(items); }catch(e){ if(k===1) res=items.map(x=>({to:x.to,ok:false,error:e.message})); else await new Promise(z=>setTimeout(z,1500)); } }
+    res.forEach((x,j)=>{ if(x.ok) run.sent++; else run.failed.push({to:items[j].to,error:x.error||"échec",r:chunk[j]}); });
+    if(S.mode==="admin"&&S.rgTab==="comm") render();
+  }
+  run.done=true;
+  try{ await api.regMailLog({subject:run.subject,body:run.body,target:cmTargetLabel(),sent:run.sent,failed:run.failed.length,total:run.total,recipients:list.map(r=>r.id||r.email).slice(0,1500)}); m.hist=null; }catch(_){}
+  render(); toast(`${run.sent} e-mail(s) envoyé(s)${run.failed.length?", "+run.failed.length+" échec(s)":""}.`,6000);
+}
+async function regComm(a,v){
+  const m=cmState();
+  switch(a){
+    case "rgtab": S.rgTab=v; if(v==="comm") cmState(); render(); window.scrollTo(0,0); return;
+    case "cmone": S.rgTab="comm"; m.mode="individuel"; m.ids=[v]; closeAll&&closeAll(); render(); window.scrollTo(0,0); return;
+    case "cmlist": S.rgTab="comm"; m.mode="individuel"; m.ids=regFiltered().map(r=>r.id); render(); window.scrollTo(0,0); return;
+    case "cmmode": m.mode=v; render(); return;
+    case "cmadd": if(!m.ids.includes(v)) m.ids.push(v); m.pq=""; cmRedraw("cm-pq"); return;
+    case "cmdel": m.ids=m.ids.filter(x=>x!==v); render(); return;
+    case "cmvar": { const ta=document.activeElement&&["cm-subj","cm-body"].includes(document.activeElement.id)?document.activeElement:(S.cmLast&&$("#"+S.cmLast))||$("#cm-body"), k="{"+v+"}", st=ta.selectionStart??ta.value.length;
+      ta.value=ta.value.slice(0,st)+k+ta.value.slice(ta.selectionEnd??st); ta.focus(); ta.setSelectionRange(st+k.length,st+k.length); m[ta.id==="cm-subj"?"subject":"body"]=ta.value; cmRefreshPrev(); return; }
+    case "cmtest": return cmSendList([],true);
+    case "cmsend": return cmSendList(cmRecipients(),false);
+    case "cmretry": { const l=(m.run&&m.run.failed||[]).map(x=>x.r); m.subject=m.run.subject; m.body=m.run.body; return cmSendList(l,false); }
+    case "cmstop": if(m.run) m.run.stopped=true; toast("Arrêt après le paquet en cours…"); return;
+    case "cmhist": try{ m.hist=await api.regMailHistory(); }catch(e){ toast(e.message); } render(); return;
+    case "cmreuse": { const h=m.hist&&m.hist[+v]; if(h){ m.subject=h.subject; m.body=h.body||""; m.tpl="libre"; render(); toast("Message repris : choisissez les destinataires puis envoyez."); } return; }
+    case "cmstatcsv": statCsv(); return;
+  }
+}
+
 function aDesk(){
   const A=regs().filter(r=>r.status!=="annulee"), q=String(S.deskQ||"").trim(), cam="BarcodeDetector" in window;
   let M=[]; if(q){ const n=q.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,""), tk=(q.match(/badge\/([0-9a-f]{16,40})/i)||[])[1];
@@ -1769,9 +1976,16 @@ window.addEventListener("hashchange",()=>{ const h=(location.hash||"").replace("
 document.addEventListener("input",e=>{ const t=e.target;
   if(t.dataset&&t.dataset.rf){ S.rf[t.dataset.rf]=t.type==="checkbox"?t.checked:t.value; const b=$("#rf-tarif"); if(b) b.innerHTML=rfTarifBox(); }
   if(t.id==="rg-q"){ S.rgQ=t.value; clearTimeout(window.__rgq); window.__rgq=setTimeout(()=>{ const pos=t.selectionStart; render(); const n=$("#rg-q"); if(n){ n.focus(); n.setSelectionRange(pos,pos); } },220); }
+  if(t.id==="cm-subj"||t.id==="cm-body"){ cmState()[t.id==="cm-subj"?"subject":"body"]=t.value; S.cmLast=t.id; cmRefreshPrev(); }
+  if(t.id==="cm-test") cmState().test=t.value;
+  if(t.id==="cm-pq"){ cmState().pq=t.value; clearTimeout(window.__cmq); window.__cmq=setTimeout(()=>cmRedraw("cm-pq"),200); }
+  if(t.id==="cm-free"){ cmState().free=t.value; clearTimeout(window.__cmf); window.__cmf=setTimeout(()=>cmRedraw("cm-free"),500); }
   if(t.id==="desk-q"){ S.deskQ=t.value; clearTimeout(window.__dq); window.__dq=setTimeout(()=>{ const pos=t.selectionStart; render(); const n=$("#desk-q"); if(n){ n.focus(); n.setSelectionRange(pos,pos); } },200); } });
 document.addEventListener("change",e=>{ const t=e.target;
   if(t.dataset&&t.dataset.rf==="member"){ readRF(); render(); }
+  if(t.dataset&&t.dataset.cmtype){ const f=cmState().f, k=t.dataset.cmtype; f.types=t.checked?[...new Set(f.types.concat(k))]:f.types.filter(x=>x!==k); render(); }
+  if(t.dataset&&t.dataset.cmf){ const f=cmState().f; f[t.dataset.cmf]=t.type==="checkbox"?t.checked:t.value; render(); }
+  if(t.id==="cm-tpl"){ const m=cmState(), T=CM_TPL[t.value]; if(T){ const cur=CM_TPL[m.tpl]; if(cur&&(m.subject!==cur.subject||m.body!==cur.body)&&!confirm("Remplacer l'objet et le texte actuels par ce modèle ?")){ t.value=m.tpl; return; } m.tpl=t.value; m.subject=T.subject; m.body=T.body; if(T.preset&&m.mode==="groupe") m.f=Object.assign({types:[],lunch:"",pay:"",pres:"",src:"",cancel:false},T.preset); render(); } }
   if(["rg-p","rg-h","rg-s"].includes(t.id)){ S[{"rg-p":"rgP","rg-h":"rgH","rg-s":"rgS"}[t.id]]=t.value; render(); } });
 document.addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.id==="desk-q"){ const q=e.target.value.trim(); if(/badge\/[0-9a-f]{16,40}/i.test(q)||/^I\d{3,}$/i.test(q)){ e.preventDefault(); deskCheck(q); } } });
 window.addEventListener("resize",()=>{ clearTimeout(window.__rz); window.__rz=setTimeout(()=>{ if(S.mode==="public"&&S.pubView==="grille") render(); },250); });

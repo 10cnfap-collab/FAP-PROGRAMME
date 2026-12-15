@@ -19,7 +19,7 @@ const { Redis } = require('@upstash/redis');
 const PROG = require('../lib/programme.js');
 
 const NS = process.env.DB_PREFIX || 'prog10';
-const K = { pdfMeta: `${NS}:pdf:meta`, pdfData: `${NS}:pdf:data`, congress: `${NS}:congress`, sessions: `${NS}:sessions`, persons: `${NS}:persons`, proposals: `${NS}:proposals`, regs: `${NS}:registrations`, audit: `${NS}:audit`, seq: `${NS}:seq:` };
+const K = { pdfMeta: `${NS}:pdf:meta`, pdfData: `${NS}:pdf:data`, congress: `${NS}:congress`, sessions: `${NS}:sessions`, persons: `${NS}:persons`, proposals: `${NS}:proposals`, regs: `${NS}:registrations`, mails: `${NS}:mails`, audit: `${NS}:audit`, seq: `${NS}:seq:` };
 class UserError extends Error {}
 const fail = m => { throw new UserError(m); };
 
@@ -116,6 +116,31 @@ async function mailBadge(ctx, r, b) {
   try { await abstractsCall('programmeMail', r.email, `Votre inscription ${r.id} – ${c.short}`, text); return true; } catch (e) { console.error('mail badge', e.message); return false; }
 }
 
+/* ---- Communication : e-mails personnalisés aux inscrits (envoyés par le service d'e-mails de la plateforme des résumés) ---- */
+const MAIL_BATCH = 5;
+async function regMailSend(a, items) {
+  if (!process.env.ABSTRACTS_URL || !process.env.ABSTRACTS_LINK_KEY) fail('Envoi d\'e-mails indisponible : reliez d\'abord le programme à la plateforme des résumés (ABSTRACTS_URL et ABSTRACTS_LINK_KEY dans Vercel).');
+  if (!Array.isArray(items) || !items.length) fail('Aucun destinataire.');
+  if (items.length > MAIL_BATCH) fail('Paquet trop gros : rechargez la page (Ctrl+F5).');
+  const L = items.map(x => ({ to: String(x && x.to || '').trim().toLowerCase().slice(0, 160), subject: String(x && x.subject || '').slice(0, 200), text: String(x && x.text || '').slice(0, 5000) }));
+  L.forEach(x => { if (!x.subject.trim()) fail('Objet vide.'); if (!x.text.trim()) fail('Texte vide.'); });
+  try { return await abstractsCall('programmeMailBatch', L); }
+  catch (e) {
+    // Plateforme des résumés pas encore mise à jour : envoi un par un (ancienne action programmeMail).
+    if (!/ancien fichier|ne répond pas comme|Action inconnue/i.test(e.message || '')) throw e;
+    const out = [];
+    for (const x of L) { try { await abstractsCall('programmeMail', x.to, x.subject, x.text); out.push({ to: x.to, ok: true }); } catch (err) { out.push({ to: x.to, ok: false, error: err.message }); } }
+    return out;
+  }
+}
+async function regMailLog(a, e) {
+  e = e || {};
+  const rec = { at: new Date().toISOString(), by: String(a || ''), subject: String(e.subject || '').slice(0, 200), body: String(e.body || '').slice(0, 5000), target: String(e.target || '').slice(0, 200),
+    sent: +e.sent || 0, failed: +e.failed || 0, total: +e.total || 0, recipients: Array.isArray(e.recipients) ? e.recipients.slice(0, 1500).map(x => String(x).slice(0, 160)) : [] };
+  await db().lpush(K.mails, JSON.stringify(rec)); await db().ltrim(K.mails, 0, 99); return true;
+}
+async function regMailHistory() { const L = await db().lrange(K.mails, 0, 99); return (L || []).map(x => { try { return typeof x === 'string' ? JSON.parse(x) : x; } catch (e) { return null; } }).filter(Boolean); }
+
 /* ---- Programme PDF généré par l'administration (stocké en morceaux base64, servi par GET /api?pdf=1) ---- */
 /* hgetall : selon le client Upstash (désérialisation automatique désactivée), le résultat est un objet ou une liste [champ, valeur, …]. */
 const hObj = h => { if (!h) return {}; if (Array.isArray(h)) { const o = {}; for (let i = 0; i + 1 < h.length; i += 2) o[String(h[i])] = h[i + 1]; return o; } return h; };
@@ -209,6 +234,9 @@ const ADMIN = {
   setRegStatus: (a, id, st) => svc.setRegStatus(a, id, st),
   deleteReg: (a, id) => svc.deleteReg(a, id),
   resendBadge: async (a, id, ctx) => { const r = await store.getReg(id); if (!r) fail('Inscription introuvable.'); const C = (await store.getCongress()) || PROG.defaultCongress(); const ok = await mailBadge(ctx, r, PROG.badgeView(r, C)); if (!ok) fail('Envoi impossible : vérifiez la liaison avec la plateforme des résumés (ABSTRACTS_URL, ABSTRACTS_LINK_KEY) et la configuration e-mail de celle-ci.'); return true; },
+  regMailSend: (a, items) => regMailSend(a, items),
+  regMailLog: (a, e) => regMailLog(a, e),
+  regMailHistory: () => regMailHistory(),
   pdfUpload: (a, id, i, n, b64, info) => pdfUpload(a, id, i, n, b64, info),
   pdfInfo: () => pdfMeta(),
   pdfDelete: () => pdfDelete(),
