@@ -100,3 +100,8 @@ Le programme public est accessible sans connexion à l'adresse du site. Le lien 
 - « Générer le PDF » : document A4 à la charte FAP (page de garde bleu FAP avec logo et filet or, programme en bref, détail jour par jour, posters, index des intervenants, en-tête et pied de page FAP). Le PDF est enregistré sur la plateforme (Upstash).
 - « Visible par le public » : le bouton « Programme PDF ⤓ » apparaît alors sur le programme public et ouvre le PDF enregistré (lien direct : /api?pdf=1). « Régénérer le PDF » remplace la version en ligne.
 - Le générateur (pdfmake) est chargé depuis cdnjs, ou jsDelivr en secours.
+
+## v13 — Structure du PDF
+1. Page de garde FAP. 2. Le congrès en chiffres (journées, salles, sessions, communications orales, posters, intervenants ; par format, par journée, par thématique).
+3. Synopsis : une page paysage par journée, salles en colonnes et heures en lignes, avec code et titre de chaque session (taille du texte réduite automatiquement si la journée est très chargée).
+4. Communications orales et sessions scientifiques (jour par jour). 5. Sessions posters. 6. Liste des participants : Prénom NOM sans titre, ordre alphabétique du nom, établissement, rôles et sessions.

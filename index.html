@@ -535,51 +535,102 @@ function buildPdfDoc(pub,logos){
   const TT={lectures:"#dbecf8",posters:"#dcefe3",panel:"#ece3f7",workshop:"#d9f0f2",symposium:"#f7efdd",ceremony:"#d6e2ee",break:"#eef1f4"};
   const rn=id=>(c.rooms.find(r=>r.id===id)||{}).name||"", d0=c.days[0], dN=c.days[c.days.length-1];
   const range=fmtDay(d0.date,{day:"numeric"})+(dN!==d0?"–"+fmtDay(dN.date,{day:"numeric",month:"long",year:"numeric"}):" "+fmtDay(d0.date,{month:"long",year:"numeric"}));
-  const ses=pub.sessions.slice().sort((a,b)=>a.day.localeCompare(b.day)||P.toMin(a.start)-P.toMin(b.start)||(c.rooms.findIndex(r=>r.id===a.roomId)-c.rooms.findIndex(r=>r.id===b.roomId)));
+  const ri=id=>c.rooms.findIndex(r=>r.id===id);
+  const ses=pub.sessions.slice().sort((a,b)=>a.day.localeCompare(b.day)||P.toMin(a.start)-P.toMin(b.start)||ri(a.roomId)-ri(b.roomId));
   const tyL=s=>s.type==="ceremony"?(s.kind||"Cérémonie"):((P.TYPES[s.type]||{}).label||"");
+  const dayName=(d,i)=>(d.label||("Jour "+(i+1)));
+  const isPoster=s=>s.type==="posters", isOral=s=>s.type!=="posters"&&s.type!=="break";
   const who=p=>p?[{text:p.name,bold:true},p.institution?{text:"  "+p.institution,color:MUTED,fontSize:8}:""]:"";
   const grp=(l,arr)=>arr&&arr.length?{margin:[0,3,0,0],text:[{text:l.toUpperCase()+"  ",fontSize:7,bold:true,color:MUTED,characterSpacing:.6},...arr.flatMap((p,i)=>[i?{text:"  ·  ",color:LINE}:"",...who(p)])],fontSize:9}:null;
-  const days=c.days.map((d,di)=>{ const L=ses.filter(s=>s.day===d.date); if(!L.length) return [];
-    const head={table:{widths:["*"],body:[[{text:[{text:(d.label||("Jour "+(di+1))).toUpperCase()+"   ",color:GOLD,bold:true,fontSize:10,characterSpacing:1},{text:fmtDay(d.date),color:"white",bold:true,fontSize:15}],fillColor:NAVY,margin:[10,8,10,8]}]]},layout:"noBorders",margin:[0,0,0,10],pageBreak:"before"};
-    const blocks=L.map(s=>{ const col=TC[s.type]||FAP;
-      if(s.type==="break") return {table:{widths:["*"],body:[[{text:[{text:s.start+"–"+s.end+"   ",bold:true},s.title||tyL(s),s.allRooms?"":"  ·  "+rn(s.roomId)],fontSize:8.5,color:MUTED,fillColor:"#f1f4f7",margin:[8,3,8,3]}]]},layout:"noBorders",margin:[0,0,0,6]};
-      const st=[{columns:[{text:s.start+"–"+s.end,bold:true,width:"auto",fontSize:9.5,color:INK},{text:s.allRooms?"Toutes salles":rn(s.roomId),width:"auto",fontSize:9,bold:true,color:NAVY,margin:[8,0,0,0]},s.code?{text:" "+s.code+" ",width:"auto",fontSize:8.5,bold:true,color:"white",background:col,margin:[8,0,0,0]}:{text:"",width:"auto"},{text:tyL(s).toUpperCase()+(s.draft?"  ·  NON PUBLIÉ":""),alignment:"right",fontSize:7.5,bold:true,color:s.draft?"#b3261e":col,characterSpacing:.6}],columnGap:0},
-        {text:s.title||"",bold:true,fontSize:11.5,color:INK,margin:[0,4,0,0]}];
-      if(s.subtitle) st.push({text:s.subtitle,fontSize:9,color:MUTED}); if(s.theme) st.push({text:s.theme,fontSize:8,color:FAP,margin:[0,1,0,0]});
-      [grp("Modération",s.moderators),grp("Panélistes",s.panelists),grp("Animation",(s.facilitators||[]).concat(s.instructors||[])),(s.lectures&&s.lectures.length)?null:grp("Intervenants",s.speakers)].forEach(x=>x&&st.push(x));
-      if(s.sponsor) st.push({margin:[0,3,0,0],fontSize:9,text:[{text:"SPONSOR  ",fontSize:7,bold:true,color:MUTED},{text:s.sponsor.company,bold:true},s.sponsor.presentationTitle?" — "+s.sponsor.presentationTitle:"",s.sponsor.speaker?"  ·  "+s.sponsor.speaker.name:""]});
-      if(s.lectures&&s.lectures.length) st.push({margin:[0,5,0,0],table:{widths:[34,"*"],body:s.lectures.map(l=>[{text:l.start||"",fontSize:8.5,bold:true,color:MUTED},{stack:[{text:l.title||"",fontSize:9,bold:true,color:INK},l.speaker?{text:who(l.speaker),fontSize:8.5}:""]}])},layout:{hLineWidth:(i)=>i===0?0:.5,vLineWidth:()=>0,hLineColor:()=>LINE,paddingTop:()=>3,paddingBottom:()=>3,paddingLeft:()=>0}});
-      if(s.posters&&s.posters.length) st.push({margin:[0,5,0,0],table:{headerRows:1,widths:[40,52,"*"],body:[[{text:"PANNEAU",fontSize:7,bold:true,color:MUTED},{text:"RÉF.",fontSize:7,bold:true,color:MUTED},{text:"POSTER · PRÉSENTATEUR",fontSize:7,bold:true,color:MUTED}],...s.posters.map(l=>[{text:l.board||"",fontSize:8,bold:true,color:col},{text:l.ref||"",fontSize:7.5,color:MUTED},{stack:[{text:l.title||"",fontSize:8.5,bold:true,color:INK},l.presenter?{text:who(l.presenter),fontSize:8}:""]}])]},layout:{hLineWidth:(i)=>i===0?0:.4,vLineWidth:()=>0,hLineColor:()=>LINE,paddingTop:()=>2,paddingBottom:()=>2,paddingLeft:()=>0}});
-      const long=(s.posters||[]).length>10;
-      return {table:{widths:[4,"*"],dontBreakRows:!long,body:[[{text:"",fillColor:col},{stack:st,margin:[9,6,8,7],fillColor:"white"}]]},layout:{hLineWidth:()=>.6,vLineWidth:(i)=>i===0?0:.6,hLineColor:()=>LINE,vLineColor:()=>LINE,paddingLeft:()=>0,paddingRight:()=>0,paddingTop:()=>0,paddingBottom:()=>0},margin:[0,0,0,7],unbreakable:!long};
-    });
-    return [head,...blocks]; }).flat();
-  const glance=c.days.map((d,di)=>{ const L=ses.filter(s=>s.day===d.date&&s.type!=="break"); if(!L.length) return [];
-    return [{text:[{text:(d.label||("Jour "+(di+1)))+"  ",color:FAP,bold:true},{text:fmtDay(d.date),color:INK,bold:true}],fontSize:11.5,margin:[0,di?12:0,0,4]},
-      {table:{headerRows:1,widths:[52,74,30,"*"],body:[[["HEURE","SALLE","CODE","SESSION"].map(x=>({text:x,fontSize:7,bold:true,color:"white",fillColor:FAP,margin:[2,2,2,2]}))][0],...L.map((s,k)=>[{text:s.start+"–"+s.end,fontSize:8,bold:true},{text:s.allRooms?"Toutes salles":rn(s.roomId),fontSize:8,color:NAVY},{text:s.code||"",fontSize:8,bold:true,color:TC[s.type]||FAP},{text:[{text:s.title||tyL(s),bold:true},{text:"  "+tyL(s),color:MUTED,fontSize:7}],fontSize:8.5}].map(x=>Object.assign(x,{fillColor:k%2?SOFT:null,margin:[2,2,2,2]})))]},layout:{hLineWidth:()=>0,vLineWidth:()=>0}}]; }).flat();
-  const m={}; ses.forEach(s=>personsOfSnap(s).forEach(({p})=>{ (m[p.name]=m[p.name]||{p,refs:new Set()}).refs.add(s.code||(s.start+" "+fmtDay(s.day,{day:"numeric",month:"short"}))); }));
-  const strip=n=>n.replace(/^(Pr|Dr|M\.|Mme)\s+/,"");
-  const idx=Object.values(m).sort((a,b)=>strip(a.p.name).localeCompare(strip(b.p.name),"fr"));
-  const legend={columns:Object.keys(TC).filter(k=>ses.some(s=>s.type===k)).map(k=>({width:"auto",text:[{text:"    ",background:TC[k]},{text:"  "+((P.TYPES[k]||{}).label||k),color:MUTED}],fontSize:8,margin:[0,0,10,0]})),margin:[0,0,0,10]};
+  const H1=(t,brk,orient)=>[Object.assign({text:t,fontSize:18,bold:true,color:NAVY,margin:[0,0,0,2]},brk?{pageBreak:"before"}:{},orient?{pageOrientation:orient}:{}),{canvas:[{type:"rect",x:0,y:0,w:60,h:3,color:GOLD}],margin:[0,0,0,10]}];
+  const dayBand=(d,i,extra)=>({table:{widths:["*"],body:[[{text:[{text:dayName(d,i).toUpperCase()+"   ",color:GOLD,bold:true,fontSize:10,characterSpacing:1},{text:fmtDay(d.date),color:"white",bold:true,fontSize:14},extra?{text:"   "+extra,color:"#dcefff",fontSize:9}:""],fillColor:NAVY,margin:[10,7,10,7]}]]},layout:"noBorders",margin:[0,0,0,10]});
+  /* --- Personnes : prénom + NOM sans titre, à partir de l'annuaire quand il est disponible --- */
+  const PD={}; ((S.data&&S.data.persons)||[]).forEach(p=>PD[p.id]=p);
+  const splitName=p=>{ const d=PD[p.id]; if(d&&d.lastName) return {first:d.firstName||"",last:d.lastName}; const n=String(p.name||"").replace(/^(Pr|Dr|Prof\.?|M\.|Mme|Mlle)\s+/i,"").trim().split(/\s+/); return {first:n.slice(0,-1).join(" "),last:n.slice(-1)[0]||""}; };
+  /* --- 1. Statistiques --- */
+  const posterItems=ses.filter(isPoster).reduce((t,s)=>t+(s.posters||[]).length,0);
+  const lectureItems=ses.filter(s=>s.type==="lectures").reduce((t,s)=>t+(s.lectures||[]).length,0);
+  const people={}; ses.forEach(s=>personsOfSnap(s).forEach(({p,role})=>{ const k=p.id||p.name; (people[k]=people[k]||{p,roles:new Set(),refs:new Set()}); people[k].roles.add(role); people[k].refs.add(s.code||(s.start+" "+fmtDay(s.day,{day:"numeric",month:"short"}))); }));
+  const nPeople=Object.keys(people).length, nSes=ses.filter(s=>s.type!=="break").length;
+  const tile=(v,l,col)=>({stack:[{text:String(v),fontSize:21,bold:true,color:col||NAVY},{text:l.toUpperCase(),fontSize:7,bold:true,color:MUTED,characterSpacing:.6,margin:[0,1,0,0]}],fillColor:SOFT,margin:[10,6,10,6]});
+  const tiles={table:{widths:["*","*","*"],body:[[tile(c.days.length,"Journées"),tile(c.rooms.length,"Salles et espaces"),tile(nSes,"Sessions")],[tile(lectureItems,"Communications orales",TC.lectures),tile(posterItems,"Posters",TC.posters),tile(nPeople,"Intervenants et présentateurs",GOLD)]]},layout:{hLineWidth:()=>5,vLineWidth:()=>5,hLineColor:()=>"white",vLineColor:()=>"white"},margin:[-5,0,-5,12]};
+  const th=t=>({text:t,fontSize:7.5,bold:true,color:"white",fillColor:FAP,margin:[3,3,3,3]});
+  const td=(t,o)=>Object.assign({text:String(t),fontSize:8.8,margin:[3,2,3,2]},o||{});
+  const types=Object.keys(TC).filter(k=>k!=="break"&&ses.some(s=>s.type===k));
+  const byType={table:{headerRows:1,widths:["*",60,80],body:[[th("Format"),th("Sessions"),th("Communications")],...types.map((k,i)=>{ const L=ses.filter(s=>s.type===k); const items=k==="lectures"?lectureItems:k==="posters"?posterItems:"—";
+      return [td((P.TYPES[k]||{}).label||k,{bold:true,color:TC[k],fillColor:i%2?SOFT:null}),td(L.length,{alignment:"center",fillColor:i%2?SOFT:null}),td(items,{alignment:"center",fillColor:i%2?SOFT:null})]; })]},layout:{hLineWidth:()=>0,vLineWidth:()=>0},margin:[0,0,0,12]};
+  const byDay={table:{headerRows:1,widths:["*",55,70,55,55],body:[[th("Journée"),th("Sessions"),th("Comm. orales"),th("Sessions posters"),th("Posters")],...c.days.map((d,i)=>{ const L=ses.filter(s=>s.day===d.date&&s.type!=="break"), f=i%2?SOFT:null;
+      return [td(dayName(d,i)+" · "+fmtDay(d.date),{bold:true,fillColor:f}),td(L.length,{alignment:"center",fillColor:f}),td(L.filter(s=>s.type==="lectures").reduce((t,s)=>t+(s.lectures||[]).length,0),{alignment:"center",fillColor:f}),td(L.filter(isPoster).length,{alignment:"center",fillColor:f}),td(L.filter(isPoster).reduce((t,s)=>t+(s.posters||[]).length,0),{alignment:"center",fillColor:f})]; })]},layout:{hLineWidth:()=>0,vLineWidth:()=>0},margin:[0,0,0,12]};
+  const thc={}; ses.filter(s=>s.type!=="break"&&s.theme).forEach(s=>thc[s.theme]=(thc[s.theme]||0)+1);
+  const byTheme=Object.keys(thc).length?{table:{headerRows:1,widths:["*",60],body:[[th("Thématique"),th("Sessions")],...Object.entries(thc).sort((a,b)=>b[1]-a[1]).map(([t,n],i)=>[td(t,{fillColor:i%2?SOFT:null}),td(n,{alignment:"center",fillColor:i%2?SOFT:null})])]},layout:{hLineWidth:()=>0,vLineWidth:()=>0}}:null;
+  const stats=[...H1("Le congrès en chiffres",true),tiles,{text:"Par format",fontSize:11.5,bold:true,color:FAP,margin:[0,0,0,4]},byType,{text:"Par journée",fontSize:11.5,bold:true,color:FAP,margin:[0,0,0,4]},byDay,...(byTheme?[{text:"Par thématique",fontSize:11.5,bold:true,color:FAP,margin:[0,0,0,4]},byTheme]:[])];
+  /* --- 2. Synopsis : une page par journée, salles en colonnes, heures en lignes --- */
+  const synopsis=c.days.map((d,di)=>{ const L=ses.filter(s=>s.day===d.date); if(!L.length) return [];
+    const R=c.rooms, cut=[...new Set(L.flatMap(s=>[P.toMin(s.start),P.toMin(s.end)]))].sort((a,b)=>a-b);
+    const rows=[]; for(let i=0;i+1<cut.length;i++) rows.push([cut[i],cut[i+1]]);
+    const used=rows.map(()=>R.map(()=>false)), body=[[{text:"",fillColor:NAVY},...R.map(r=>({text:r.name,bold:true,color:"white",fillColor:NAVY,fontSize:8,alignment:"center",margin:[2,4,2,4]}))]];
+    /* Hauteurs : proportionnelles à la durée, sans descendre sous la place nécessaire au texte, ajustées pour tenir sur une page */
+    const colW=(842-72-30)/R.length, cpl=Math.max(14,Math.floor(colW/3.5)), need=rows.map(()=>10);
+    L.forEach(s=>{ const a=P.toMin(s.start), i0=rows.findIndex(([x])=>x===a); if(i0<0) return; const rs=Math.max(1,rows.filter(([x,y])=>x>=a&&y<=P.toMin(s.end)).length);
+      const mx=s.allRooms?200:(rs>1?90:58), w=s.allRooms?cpl*R.length:cpl, lines=Math.min(3,Math.ceil(Math.min(mx,String(s.title||tyL(s)).length)/w)), h=7.5+lines*7.6+(s.type==="posters"?7:0)+3.5;
+      for(let k=0;k<rs;k++) need[i0+k]=Math.max(need[i0+k],Math.ceil(h/rs)); });
+    const dur=rows.map(([x,y])=>y-x), budget=330, needSum=need.reduce((a,b)=>a+b,0), fz=needSum>budget?Math.max(.72,budget/needSum):1; if(fz<1) for(let i=0;i<need.length;i++) need[i]=Math.ceil(need[i]*fz); let lo=0, hi=5; for(let it=0;it<40;it++){ const k=(lo+hi)/2, t=rows.reduce((u,_,i)=>u+Math.max(need[i],dur[i]*k),0); if(t>budget) hi=k; else lo=k; }
+    const heights=[16,...rows.map((_,i)=>Math.floor(Math.max(need[i],dur[i]*lo)))];
+    const cell=(s,rs,cs)=>{ const short=(P.toMin(s.end)-P.toMin(s.start))<=25, n=(s.posters||[]).length, title=String(s.title||tyL(s));
+      const mx=cs>1?200:(rs>1?90:58);
+      return Object.assign({stack:[{text:[s.code?{text:s.code+"  ",bold:true,color:TC[s.type]||FAP}:"",{text:s.start+"–"+s.end,color:MUTED}],fontSize:5.8*fz,lineHeight:1},{text:title.length>mx?title.slice(0,mx-2).replace(/\s+\S*$/,"")+"…":title,bold:true,fontSize:6.6*fz,lineHeight:1.05,color:INK,margin:[0,1,0,0]},s.type==="posters"&&n?{text:n+" posters",fontSize:5.8*fz,color:TC.posters}:""],fillColor:TT[s.type]||SOFT,margin:[2.5,1.5,2.5,1.5]},rs>1?{rowSpan:rs}:{},cs>1?{colSpan:cs}:{}); };
+    rows.forEach(([a,b],ri_)=>{ const line=[{text:P.fromMin(a),bold:true,fontSize:7.2,color:NAVY,margin:[3,2,2,2]}];
+      const band=L.find(s=>s.allRooms&&P.toMin(s.start)<=a&&P.toMin(s.end)>=b);
+      if(band){ if(P.toMin(band.start)===a){ const rs=rows.filter(([x,y])=>x>=a&&y<=P.toMin(band.end)).length; for(let k=0;k<rs;k++) R.forEach((_,j)=>used[ri_+k][j]=true); line.push(Object.assign(cell(band,rs,R.length),{alignment:"center"}),...R.slice(1).map(()=>({}))); }
+        else line.push(...R.map(()=>({}))); body.push(line); return; }
+      R.forEach((r,j)=>{ if(used[ri_][j]){ line.push({}); return; }
+        const s=L.find(x=>!x.allRooms&&x.roomId===r.id&&P.toMin(x.start)===a);
+        if(s){ const rs=rows.filter(([x,y])=>x>=a&&y<=P.toMin(s.end)).length; for(let k=0;k<rs;k++) used[ri_+k][j]=true; line.push(cell(s,rs,1)); }
+        else line.push({text:"",fillColor:"white"}); });
+      body.push(line); });
+    return [Object.assign(dayBand(d,di,"Synopsis · "+L.filter(s=>s.type!=="break").length+" sessions"),{pageBreak:"before",pageOrientation:"landscape"}),
+      {table:{headerRows:1,dontBreakRows:true,widths:[30,...R.map(()=>"*")],heights,body},layout:{hLineWidth:()=>.6,vLineWidth:()=>.6,hLineColor:()=>"white",vLineColor:()=>"white",paddingTop:()=>0,paddingBottom:()=>0,paddingLeft:()=>0,paddingRight:()=>0}},
+      {columns:types.map(k=>({width:"auto",text:[{text:"    ",background:TT[k]},{text:"  "+((P.TYPES[k]||{}).label||k),color:MUTED}],fontSize:7.5,margin:[0,6,10,0]}))}]; }).flat();
+  /* --- Blocs de session détaillés --- */
+  const block=s=>{ const col=TC[s.type]||FAP;
+    if(s.type==="break") return {table:{widths:["*"],body:[[{text:[{text:s.start+"–"+s.end+"   ",bold:true},s.title||tyL(s),s.allRooms?"":"  ·  "+rn(s.roomId)],fontSize:8.5,color:MUTED,fillColor:"#f1f4f7",margin:[8,3,8,3]}]]},layout:"noBorders",margin:[0,0,0,6]};
+    const st=[{columns:[{text:s.start+"–"+s.end,bold:true,width:"auto",fontSize:9.5,color:INK},{text:s.allRooms?"Toutes salles":rn(s.roomId),width:"auto",fontSize:9,bold:true,color:NAVY,margin:[8,0,0,0]},s.code?{text:" "+s.code+" ",width:"auto",fontSize:8.5,bold:true,color:"white",background:col,margin:[8,0,0,0]}:{text:"",width:"auto"},{text:tyL(s).toUpperCase()+(s.draft?"  ·  NON PUBLIÉ":""),alignment:"right",fontSize:7.5,bold:true,color:s.draft?"#b3261e":col,characterSpacing:.6}],columnGap:0},
+      {text:s.title||"",bold:true,fontSize:11.5,color:INK,margin:[0,4,0,0]}];
+    if(s.subtitle) st.push({text:s.subtitle,fontSize:9,color:MUTED}); if(s.theme) st.push({text:s.theme,fontSize:8,color:FAP,margin:[0,1,0,0]});
+    [grp(s.type==="posters"?"Modération / jury":"Modération",s.moderators),grp("Panélistes",s.panelists),grp("Animation",(s.facilitators||[]).concat(s.instructors||[])),(s.lectures&&s.lectures.length)?null:grp("Intervenants",s.speakers)].forEach(x=>x&&st.push(x));
+    if(s.sponsor) st.push({margin:[0,3,0,0],fontSize:9,text:[{text:"SPONSOR  ",fontSize:7,bold:true,color:MUTED},{text:s.sponsor.company,bold:true},s.sponsor.presentationTitle?" — "+s.sponsor.presentationTitle:"",s.sponsor.speaker?"  ·  "+s.sponsor.speaker.name:""]});
+    if(s.lectures&&s.lectures.length) st.push({margin:[0,5,0,0],table:{widths:[34,"*"],body:s.lectures.map(l=>[{text:l.start||"",fontSize:8.5,bold:true,color:MUTED},{stack:[{text:l.title||"",fontSize:9,bold:true,color:INK},l.speaker?{text:who(l.speaker),fontSize:8.5}:""]}])},layout:{hLineWidth:(i)=>i===0?0:.5,vLineWidth:()=>0,hLineColor:()=>LINE,paddingTop:()=>3,paddingBottom:()=>3,paddingLeft:()=>0}});
+    if(s.posters&&s.posters.length) st.push({margin:[0,5,0,0],table:{headerRows:1,widths:[40,52,"*"],body:[[{text:"PANNEAU",fontSize:7,bold:true,color:MUTED},{text:"RÉF.",fontSize:7,bold:true,color:MUTED},{text:"POSTER · PRÉSENTATEUR",fontSize:7,bold:true,color:MUTED}],...s.posters.map(l=>[{text:l.board||"",fontSize:8,bold:true,color:col},{text:l.ref||"",fontSize:7.5,color:MUTED},{stack:[{text:l.title||"",fontSize:8.5,bold:true,color:INK},l.presenter?{text:who(l.presenter),fontSize:8}:""]}])]},layout:{hLineWidth:(i)=>i===0?0:.4,vLineWidth:()=>0,hLineColor:()=>LINE,paddingTop:()=>2,paddingBottom:()=>2,paddingLeft:()=>0}});
+    const long=(s.posters||[]).length>10;
+    return {table:{widths:[4,"*"],dontBreakRows:!long,body:[[{text:"",fillColor:col},{stack:st,margin:[9,6,8,7],fillColor:"white"}]]},layout:{hLineWidth:()=>.6,vLineWidth:(i)=>i===0?0:.6,hLineColor:()=>LINE,vLineColor:()=>LINE,paddingLeft:()=>0,paddingRight:()=>0,paddingTop:()=>0,paddingBottom:()=>0},margin:[0,0,0,7],unbreakable:!long}; };
+  const section=(title,filter,orientFirst)=>{ const out=[]; let first=true;
+    c.days.forEach((d,di)=>{ const L=ses.filter(s=>s.day===d.date&&filter(s)); if(!L.length) return;
+      if(first){ out.push(...H1(title,true,orientFirst)); first=false; } else out.push(Object.assign({text:""},{pageBreak:"before"}));
+      out.push(dayBand(d,di,L.length+" session"+(L.length>1?"s":"")),...L.map(block)); });
+    return out; };
+  const orals=section("Communications orales et sessions scientifiques",s=>s.type!=="posters","portrait");
+  const posters=section("Sessions posters",isPoster);
+  /* --- Liste des participants (intervenants, modérateurs, présentateurs) --- */
+  const plist=Object.values(people).map(x=>Object.assign(x,splitName(x.p))).sort((a,b)=>a.last.localeCompare(b.last,"fr",{sensitivity:"base"})||a.first.localeCompare(b.first,"fr",{sensitivity:"base"}));
+  const roleOrder=["Modérateur","Orateur","Poster","Panéliste","Animateur","Formateur","Intervenant","Orateur (symposium)"];
+  const partTable=plist.length?{table:{headerRows:1,widths:[16,"*","*",120],body:[[th("N°"),th("Prénom NOM"),th("Établissement"),th("Rôle · sessions")],...plist.map((x,i)=>{ const f=i%2?SOFT:null;
+      return [td(i+1,{fontSize:7.5,color:MUTED,fillColor:f}),td("",{text:[{text:x.first+" "},{text:String(x.last).toUpperCase(),bold:true}],fontSize:8.5,fillColor:f}),td(x.p.institution||"",{fontSize:7.8,color:MUTED,fillColor:f}),td("",{text:[{text:[...x.roles].sort((a,b)=>roleOrder.indexOf(a)-roleOrder.indexOf(b)).join(", ")+"  ",fontSize:7.5},{text:[...x.refs].join(", "),bold:true,color:FAP,fontSize:7.5}],fillColor:f})]; })]},layout:{hLineWidth:()=>0,vLineWidth:()=>0}}:{text:"Aucun participant nommé.",color:MUTED};
+  const participants=[...H1("Liste des participants",true),{text:plist.length+" intervenants, modérateurs et présentateurs de posters, par ordre alphabétique du nom (sans titre).",fontSize:8.5,color:MUTED,margin:[0,0,0,8]},partTable];
   const cover=[{stack:[logos.white?{image:logos.white,width:150,margin:[0,0,0,34]}:{text:"FAP",fontSize:40,bold:true,color:"white"},
       {text:"PROGRAMME SCIENTIFIQUE OFFICIEL",color:GOLD,bold:true,fontSize:11,characterSpacing:2},
       {text:c.name,color:"white",bold:true,fontSize:30,lineHeight:1.1,margin:[0,10,0,14]},
       {canvas:[{type:"rect",x:0,y:0,w:90,h:4,color:GOLD}]},
       {text:range,color:"white",fontSize:16,bold:true,margin:[0,16,0,2]},{text:[c.venue,c.city].filter(Boolean).join(", "),color:"#dcefff",fontSize:12.5},
-      {text:`${ses.filter(s=>s.type!=="break").length} sessions · ${c.rooms.length} salles et espaces · ${c.days.length} jour${c.days.length>1?"s":""}`,color:"#dcefff",fontSize:10.5,margin:[0,22,0,0]},
+      {text:`${nSes} sessions · ${lectureItems} communications orales · ${posterItems} posters`,color:"#dcefff",fontSize:10.5,margin:[0,22,0,0]},
       {text:"Fédération Algérienne de Pharmacie",color:"white",bold:true,fontSize:13,margin:[0,150,0,4]},
       {text:"Version du "+fmtAt(pub.generatedAt)+" · programme susceptible d'évoluer",color:"#cfe6f7",fontSize:9}],margin:[20,130,20,0]}];
   return {pageSize:"A4",pageMargins:[36,66,36,50],info:{title:c.name+" — Programme scientifique",author:"Fédération Algérienne de Pharmacie",subject:"Programme scientifique"},
     defaultStyle:{font:"Roboto",fontSize:9.5,color:INK,lineHeight:1.18},
-    background:(page)=>page===1?{canvas:[{type:"rect",x:0,y:0,w:595.28,h:841.89,color:FAP},{type:"rect",x:0,y:560,w:595.28,h:281.89,color:NAVY},{type:"rect",x:0,y:556,w:595.28,h:4,color:GOLD}]}:null,
-    header:(cur)=>cur===1?null:{stack:[{canvas:[{type:"rect",x:0,y:0,w:595.28,h:40,color:FAP},{type:"rect",x:0,y:40,w:595.28,h:2.5,color:GOLD}]},
+    background:(page,size)=>page===1?{canvas:[{type:"rect",x:0,y:0,w:size.width,h:size.height,color:FAP},{type:"rect",x:0,y:560,w:size.width,h:size.height-560,color:NAVY},{type:"rect",x:0,y:556,w:size.width,h:4,color:GOLD}]}:null,
+    header:(cur,total,size)=>cur===1?null:{stack:[{canvas:[{type:"rect",x:0,y:0,w:size.width,h:40,color:FAP},{type:"rect",x:0,y:40,w:size.width,h:2.5,color:GOLD}]},
       {columns:[logos.white?{image:logos.white,height:24,width:66}:{text:"FAP",color:"white",bold:true},{text:c.short||c.name,color:"white",bold:true,fontSize:11,margin:[10,6,0,0]},{text:"PROGRAMME SCIENTIFIQUE",color:"white",fontSize:8,bold:true,characterSpacing:1.2,alignment:"right",margin:[0,8,0,0]}],margin:[36,-34,36,0]}]},
     footer:(cur,total)=>cur===1?null:{columns:[{text:"Fédération Algérienne de Pharmacie · "+(c.short||c.name),fontSize:7.5,color:MUTED},{text:cur+" / "+total,alignment:"right",fontSize:8,bold:true,color:NAVY}],margin:[36,18,36,0]},
-    content:[...cover,{text:"Le programme en bref",fontSize:18,bold:true,color:NAVY,pageBreak:"before",margin:[0,0,0,2]},{canvas:[{type:"rect",x:0,y:0,w:60,h:3,color:GOLD}],margin:[0,0,0,10]},legend,...glance,
-      ...days,
-      ...(idx.length?[{text:"Index des intervenants",fontSize:18,bold:true,color:NAVY,pageBreak:"before",margin:[0,0,0,2]},{canvas:[{type:"rect",x:0,y:0,w:60,h:3,color:GOLD}],margin:[0,0,0,10]},
-        {columns:[0,1].map(k=>({stack:idx.filter((x,i)=>i%2===k).map(x=>({text:[{text:x.p.name,bold:true},x.p.institution?{text:" — "+x.p.institution,color:MUTED}:"",{text:"   "+[...x.refs].join(", "),color:FAP,bold:true,fontSize:7.5}],fontSize:8.5,margin:[0,0,0,3]}))})),columnGap:16}]:[]),
-      {text:"Heures de "+(c.city||"")+" ("+(c.timezone||"")+").",fontSize:7.5,color:MUTED,margin:[0,14,0,0]}]};
+    content:[...cover,...stats,...synopsis,...orals,...posters,...participants,{text:"Heures de "+(c.city||"")+" ("+(c.timezone||"")+").",fontSize:7.5,color:MUTED,margin:[0,14,0,0]}]};
 }
 /* ---- Programme complet imprimable / PDF ---- */
 function printProgramme(){
