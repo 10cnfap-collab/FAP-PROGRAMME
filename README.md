@@ -45,7 +45,7 @@ Le programme public est accessible sans connexion à l'adresse du site. Le lien 
 
 ## Propositions des présidents de section (v4)
 
-- Lien public à envoyer aux présidents : `https://<votre-site>.vercel.app/#proposer`
+- La rubrique « Proposer une session » a été retirée (v8) : le lien #proposer renvoie au programme public.
 - Le président choisit le format (conférences, panel, atelier), saisit le titre, les modérateurs et les orateurs (ou panélistes / animateurs).
 - Administration › **Propositions** : liste, détail, repérage des intervenants déjà présents dans l'annuaire, puis **Importer dans le programme** (dans un créneau vide ou un nouveau créneau). Les fiches manquantes sont créées automatiquement et la session passe « En préparation ».
 - Interrupteur « Formulaire ouvert » et liste facultative des sections dans le même onglet.
@@ -68,3 +68,24 @@ Le programme public est accessible sans connexion à l'adresse du site. Le lien 
   - projet **programme** : `ABSTRACTS_URL` = adresse du site des résumés (sans `/api`) et `ABSTRACTS_LINK_KEY` = une longue chaîne au choix ;
   - projet **résumés** : `ABSTRACTS_LINK_KEY` = **la même** chaîne.
   - Redéployez les deux projets.
+
+## Inscriptions au congrès (v7)
+
+- Lien public : `https://<votre-site>.vercel.app/#inscription` (bouton « S'inscrire » dans l'en-tête).
+- Tarifs (modifiables dans Administration › Inscriptions › Réglages) : participant 4 000 DA, membre FAP 3 000 DA, communicant poster 3 000 DA, étudiant 2 000 DA, communicant oral et boursier gratuits. Chacun paie le tarif le plus avantageux auquel il a droit.
+- Communicants : ils saisissent la référence de leur résumé et l'e-mail du dépôt ; la plateforme des résumés vérifie que l'e-mail est celui de l'auteur correspondant et que le résumé est accepté (orale ou poster ; bourse « retenu » → gratuit), puis remplit le formulaire.
+- Chaque inscrit reçoit un numéro (I001…) et un badge avec QR code (lien `#badge/…`), envoyé par e-mail via la plateforme des résumés (même configuration e-mail que celle-ci).
+- Administration › **Inscriptions** : liste, recherche, filtres, encaissement (espèces, virement, CCP, chèque), pointage des présences, annulation, export CSV.
+- **Mode accueil** : grande recherche (nom, n° de badge), scan du QR code avec la caméra (Chrome Android), inscription sur place avec encaissement et pointage immédiats.
+- Nécessite la liaison avec la plateforme des résumés (ABSTRACTS_URL, ABSTRACTS_LINK_KEY) et la dernière version de son `api/index.js`.
+
+## v9 — Programme en PDF et tarifs
+- Bouton « Programme PDF » sur le programme public : document A4 de tout le programme publié (page de garde, journées, salles, modérateurs, communications, index des intervenants). Le navigateur propose « Enregistrer en PDF ».
+- Visibilité : Administration > Configuration > « Programme complet en PDF » > « Bouton visible par le public ». Masqué, il reste visible pour les administrateurs connectés.
+- Tarifs d'inscription : étudiant 2000 DA, membre / communicant poster / communicant oral 3000 DA, non membre 4000 DA, boursier gratuit.
+
+## v10 — Sessions posters
+- Nouveau format « Session posters » (code P01, P02…), en parallèle des salles et de l'auditorium.
+- Configuration > Salles : « + Ajouter l'espace posters » (ou une autre salle) ; une piste sans session peut être supprimée.
+- Constructeur : cliquer dans la colonne « Espace posters » > Session posters. Coller les références (FAP10-0078, 0147…) puis « Importer ces posters », ou « Sessions posters du comité… » pour importer d'un coup une session poster de la plateforme des résumés (jusqu'à 150 posters). Titre, présentateur et référence sont remplis ; « Numéroter les panneaux » attribue P01-01, P01-02…
+- Programme public, fiche de session et PDF : liste des posters avec panneau, référence, titre et présentateur.

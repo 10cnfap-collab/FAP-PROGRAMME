@@ -19,7 +19,7 @@ const { Redis } = require('@upstash/redis');
 const PROG = require('../lib/programme.js');
 
 const NS = process.env.DB_PREFIX || 'prog10';
-const K = { congress: `${NS}:congress`, sessions: `${NS}:sessions`, persons: `${NS}:persons`, proposals: `${NS}:proposals`, audit: `${NS}:audit`, seq: `${NS}:seq:` };
+const K = { congress: `${NS}:congress`, sessions: `${NS}:sessions`, persons: `${NS}:persons`, proposals: `${NS}:proposals`, regs: `${NS}:registrations`, audit: `${NS}:audit`, seq: `${NS}:seq:` };
 class UserError extends Error {}
 const fail = m => { throw new UserError(m); };
 
@@ -51,6 +51,10 @@ const store = {
   getProposal: async id => parse(await db().hget(K.proposals, id)),
   putProposal: async p => { await db().hset(K.proposals, { [p.id]: JSON.stringify(p) }); },
   delProposal: async id => { await db().hdel(K.proposals, id); },
+  registrations: () => hAll(K.regs),
+  getReg: async id => parse(await db().hget(K.regs, id)),
+  putReg: async r => { await db().hset(K.regs, { [r.id]: JSON.stringify(r) }); },
+  delReg: async id => { await db().hdel(K.regs, id); },
   audit: async n => ((await db().lrange(K.audit, 0, (n || 300) - 1)) || []).map(parse).filter(Boolean),
   addAudit: async e => { await db().lpush(K.audit, JSON.stringify(e)); await db().ltrim(K.audit, 0, 4999); },
   nextId: async kind => kind + String(await db().incr(K.seq + kind)).padStart(3, '0'),
@@ -80,12 +84,13 @@ async function rateLimit(ip, bucket, max, sec) {
 
 /* Liaison avec la plateforme des résumés (appel de serveur à serveur, clé partagée) */
 async function abstractsCall(fn, ...args) {
-  const base = String(process.env.ABSTRACTS_URL || '').trim().replace(/\/+$/, '').replace(/\/api$/, '');
+  let base = String(process.env.ABSTRACTS_URL || '').trim().replace(/^["']|["']$/g, '').replace(/\s+/g, '').replace(/\/+$/, '').replace(/\/api$/, '').replace(/\/+$/, '');
+  if (base && !/^https?:\/\//i.test(base)) base = 'https://' + base;
   const key = process.env.ABSTRACTS_LINK_KEY;
   if (!base || !key) fail('Liaison avec les résumés non configurée : ajoutez ABSTRACTS_URL et ABSTRACTS_LINK_KEY dans Vercel (projet du programme), puis redéployez.');
   let r, j;
   try { r = await fetch(base + '/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fn, args: [key, ...args] }) }); }
-  catch (e) { fail('Plateforme des résumés injoignable (' + base + '). Vérifiez ABSTRACTS_URL.'); }
+  catch (e) { fail('Plateforme des résumés injoignable à l\'adresse « ' + base + ' » (' + ((e.cause && e.cause.code) || e.message) + '). Ouvrez cette adresse dans un navigateur : si la page ne s\'affiche pas, l\'adresse est fausse ; copiez-la depuis Vercel › projet des résumés › Domains.'); }
   try { j = await r.json(); } catch (e) { fail('Réponse illisible de la plateforme des résumés (erreur ' + r.status + '). Vérifiez ABSTRACTS_URL.'); }
   if (!j.ok && /Action inconnue/.test(j.error || '')) {
     /* Diagnostic : quel site répond à cette adresse ? */
@@ -99,14 +104,34 @@ async function abstractsCall(fn, ...args) {
   return j.data;
 }
 
+/* Inscriptions : vérification des communicants et envoi du badge par la plateforme des résumés */
+const absRegFn = (ref, email) => abstractsCall('programmeRegLookup', ref, email);
+function siteOf(req) { const h = req.headers['x-forwarded-host'] || req.headers.host; return process.env.SITE_URL || (h ? 'https://' + h : ''); }
+async function mailBadge(ctx, r, b) {
+  if (!process.env.ABSTRACTS_URL || !process.env.ABSTRACTS_LINK_KEY) return false;
+  const c = b.congress, url = ctx.site + '/#badge/' + r.token, d = c.days || [];
+  const when = d.length ? new Date(d[0].date + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric' }) + (d.length > 1 ? '–' + new Date(d[d.length - 1].date + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '') : '';
+  const pay = r.amount === 0 ? 'Inscription gratuite.' : r.paid ? 'Montant réglé : ' + Number(r.amount).toLocaleString('fr-FR') + ' ' + b.currency + '.' : 'Montant à régler : ' + Number(r.amount).toLocaleString('fr-FR') + ' ' + b.currency + '. ' + b.payInfo;
+  const text = `Bonjour ${[r.title, r.firstName, r.lastName].filter(Boolean).join(' ')},\n\nVotre inscription au ${c.name} est enregistrée.\n\nNuméro d'inscription : ${r.id}\nTarif : ${r.tarifLabel}\n${pay}\n\nVotre badge (à présenter à l'accueil, sur téléphone ou imprimé) :\n${url}\n\nLieu : ${[c.venue, c.city].filter(Boolean).join(', ')}${when ? '\nDates : ' + when : ''}\n\nAu plaisir de vous accueillir,`;
+  try { await abstractsCall('programmeMail', r.email, `Votre inscription ${r.id} – ${c.short}`, text); return true; } catch (e) { console.error('mail badge', e.message); return false; }
+}
+
 const PUBLIC = {
   getPublic: async () => { const d = await svc.getPublic(); d.congress.codeRequired = !!process.env.PROPOSAL_CODE; return d; },
   submitProposal: async (ctx, input, code) => {
+    fail('La rubrique « Proposer une session » n\'est plus disponible.');
     await rateLimit(ctx.ip, 'prop', 20, 3600);
     const real = process.env.PROPOSAL_CODE;
     if (real) { const h = x => crypto.createHash('sha256').update(String(x || '').trim()).digest(); if (!crypto.timingSafeEqual(h(code), h(real))) fail('Code d\'accès incorrect. Il vous a été communiqué par la FAP.'); }
     return svc.submitProposal(input);
   },
+  regLookup: async (ctx, ref, email) => { await rateLimit(ctx.ip, 'reglk', 30, 3600); return svc.regLookup(ref, email, absRegFn); },
+  register: async (ctx, input) => {
+    await rateLimit(ctx.ip, 'reg', 15, 3600);
+    const out = await svc.register(input, input && input.abstractRef ? absRegFn : null);
+    out.mailSent = await mailBadge(ctx, out.reg, out.badge); return { badge: out.badge, mailSent: out.mailSent };
+  },
+  getBadge: async (ctx, token) => { await rateLimit(ctx.ip, 'badge', 120, 600); return svc.getBadge(token); },
   login: async (ctx, pw, name) => {
     const real = process.env.ADMIN_PASSWORD;
     if (!real) fail('Mot de passe administrateur non configuré (variable ADMIN_PASSWORD).');
@@ -136,6 +161,14 @@ const ADMIN = {
   importProposal: (a, id, target) => svc.importProposal(a, id, target),
   importAbstracts: async (a, refs) => svc.linkAbstracts(a, await abstractsCall('programmeLookup', refs)),
   abstractSessions: () => abstractsCall('programmeSessions'),
+  registerOnSite: async (a, input, ctx) => { const out = await svc.register(input, input && input.abstractRef ? absRegFn : null, a); out.mailSent = input.sendMail ? await mailBadge(ctx, out.reg, out.badge) : false; return out; },
+  regLookupAdmin: (a, ref, email) => svc.regLookup(ref, email, absRegFn),
+  updateReg: (a, id, input) => svc.updateReg(a, id, input),
+  setRegPayment: (a, id, paid, mode) => svc.setRegPayment(a, id, paid, mode),
+  checkIn: (a, key, undo) => svc.checkIn(a, key, undo),
+  setRegStatus: (a, id, st) => svc.setRegStatus(a, id, st),
+  deleteReg: (a, id) => svc.deleteReg(a, id),
+  resendBadge: async (a, id, ctx) => { const r = await store.getReg(id); if (!r) fail('Inscription introuvable.'); const C = (await store.getCongress()) || PROG.defaultCongress(); const ok = await mailBadge(ctx, r, PROG.badgeView(r, C)); if (!ok) fail('Envoi impossible : vérifiez la liaison avec la plateforme des résumés (ABSTRACTS_URL, ABSTRACTS_LINK_KEY) et la configuration e-mail de celle-ci.'); return true; },
   seedDemo: (a) => svc.seedDemo(a),
   clearProgramme: (a) => svc.clearProgramme(a)
 };
@@ -147,10 +180,10 @@ module.exports = async (req, res) => {
   try {
     let b = req.body; if (typeof b === 'string') b = JSON.parse(b || '{}'); if (Buffer.isBuffer(b)) b = JSON.parse(b.toString('utf8') || '{}');
     const args = Array.isArray(b.args) ? b.args : [];
-    const ctx = { ip: String(req.headers['x-forwarded-for'] || 'inconnu').split(',')[0].trim() };
+    const ctx = { ip: String(req.headers['x-forwarded-for'] || 'inconnu').split(',')[0].trim(), site: siteOf(req) };
     let data;
     if (PUBLIC[b.fn]) data = b.fn === 'getPublic' ? await PUBLIC.getPublic() : await PUBLIC[b.fn](ctx, ...args);
-    else if (ADMIN[b.fn]) { const actor = auth(b.token); data = await ADMIN[b.fn](actor, ...args); }
+    else if (ADMIN[b.fn]) { const actor = auth(b.token); data = ['registerOnSite', 'resendBadge'].includes(b.fn) ? await ADMIN[b.fn](actor, args[0], ctx) : await ADMIN[b.fn](actor, ...args); }
     else fail('Action inconnue.');
     return res.status(200).json({ ok: true, data });
   } catch (e) {
