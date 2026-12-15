@@ -72,7 +72,7 @@ Le programme public est accessible sans connexion à l'adresse du site. Le lien 
 ## Inscriptions au congrès (v7)
 
 - Lien public : `https://<votre-site>.vercel.app/#inscription` (bouton « S'inscrire » dans l'en-tête).
-- Tarifs (modifiables dans Administration › Inscriptions › Réglages) : participant 4 000 DA, membre FAP 3 000 DA, communicant poster 3 000 DA, étudiant 2 000 DA, communicant oral et boursier gratuits. Chacun paie le tarif le plus avantageux auquel il a droit.
+- Tarifs (modifiables dans Administration › Inscriptions › Réglages), deux formules au choix — sans déjeuner / avec déjeuner J1 + J2 : étudiant, membre FAP, communicant poster 2 000 / 4 000 DA ; non membre 3 000 / 5 000 DA ; communicant oral et boursier gratuits. Chacun paie le tarif le plus avantageux auquel il a droit, dans la formule choisie.
 - Communicants : ils saisissent la référence de leur résumé et l'e-mail du dépôt ; la plateforme des résumés vérifie que l'e-mail est celui de l'auteur correspondant et que le résumé est accepté (orale ou poster ; bourse « retenu » → gratuit), puis remplit le formulaire.
 - Chaque inscrit reçoit un numéro (I001…) et un badge avec QR code (lien `#badge/…`), envoyé par e-mail via la plateforme des résumés (même configuration e-mail que celle-ci).
 - Administration › **Inscriptions** : liste, recherche, filtres, encaissement (espèces, virement, CCP, chèque), pointage des présences, annulation, export CSV.
@@ -82,7 +82,8 @@ Le programme public est accessible sans connexion à l'adresse du site. Le lien 
 ## v9 — Programme en PDF et tarifs
 - Bouton « Programme PDF » sur le programme public : document A4 de tout le programme publié (page de garde, journées, salles, modérateurs, communications, index des intervenants). Le navigateur propose « Enregistrer en PDF ».
 - Visibilité : Administration > Configuration > « Programme complet en PDF » > « Bouton visible par le public ». Masqué, il reste visible pour les administrateurs connectés.
-- Tarifs d'inscription : étudiant 2000 DA, membre / communicant poster / communicant oral 3000 DA, non membre 4000 DA, boursier gratuit.
+- v15 : lieu « Centre International de Conférences » remplacé par « Alger » partout (y compris dans les données déjà enregistrées).
+- v14 : deux formules d'inscription (sans déjeuner / avec déjeuner J1 + J2), choix obligatoire dans le formulaire ; grille à deux colonnes ; compteur « avec déjeuner » et colonne « Formule » dans l'export CSV.
 
 ## v10 — Sessions posters
 - Nouveau format « Session posters » (code P01, P02…), en parallèle des salles et de l'auditorium.

@@ -287,6 +287,7 @@ tr.clk{cursor:pointer} tr.clk:hover td{background:var(--grid)}
 .tarifbox{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:10px;background:var(--soft);border:1px solid var(--line)}.tarifbox b{font-size:18px}
 .feegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:6px}.feegrid div{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column}.feegrid span{font-size:12px;color:var(--muted)}.feegrid b{font-size:16px}
 .pvframe{border:2px dashed var(--line);border-radius:16px;padding:10px 0 0;background:var(--bg)}.pvframe>.wrap{max-width:none;padding-left:10px;padding-right:10px}
+.feetable{width:100%;border-collapse:collapse}.feetable th,.feetable td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}.feetable th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}.feetable td:not(:first-child),.feetable th:not(:first-child){text-align:right}
 .regtypes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.regtype{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-weight:600;background:var(--card,#fff)}.regtype:has(input:checked){border-color:var(--accent,#0a72b3);box-shadow:inset 0 0 0 1px var(--accent,#0a72b3);background:var(--tint,#e8f2fb)}.regtype input{accent-color:var(--accent,#0a72b3)}
 .badgecard{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;color:#111;max-width:560px;width:100%;box-shadow:0 2px 10px rgba(0,0,0,.06)}
 .bc-top{background:var(--ink,#0b2a4a);color:#fff;padding:12px 18px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.bc-top span{font-size:13px;opacity:.85}
@@ -413,7 +414,7 @@ const S={ mode:"public", pub:null, token:null, actor:"", data:null, tab:"builder
   filt:{status:"",type:"",room:"",theme:"",q:""}, issuesOpen:false, sel:new Set() };
 const saved=ss.get("fapprog_auth"); if(saved){ S.token=saved.token; S.actor=saved.name; }
 const pmap=()=>{ const m={}; (S.data?.persons||[]).forEach(p=>m[p.id]=p); return m; };
-const C=()=>S.data?.congress||S.pub?.congress||P.defaultCongress();
+const C=()=>P.fixVenue(S.data?.congress||S.pub?.congress||P.defaultCongress());
 const roomName=id=>(C().rooms.find(r=>r.id===id)||{}).name||"—";
 let ISSUES=[], BYS={};
 function recompute(){ ISSUES=S.data?P.analyze(S.data):[]; BYS={}; ISSUES.forEach(i=>(BYS[i.sessionId]=BYS[i.sessionId]||[]).push(i)); }
@@ -448,7 +449,7 @@ function viewPublic(){
   const range=d0?(fmtDay(d0.date,{day:"numeric"})+(dN!==d0?"–"+fmtDay(dN.date,{day:"numeric",month:"long",year:"numeric"}):fmtDay(d0.date,{month:"long",year:"numeric"}))):"";
   return `<div class="wrap stack">${installBanner()}
     <section class="hero"><img class="logo" src="assets/logo-fap-blanc.png" alt="Fédération Algérienne de Pharmacie"><div class="txt"><span class="eyebrow">Programme scientifique officiel</span><h1>${esc(c.name)}</h1>
-      <div class="meta"><span>${esc(range)}</span><span>${esc(c.venue)}, ${esc(c.city)}</span><span>${c.rooms.length} salles en parallèle</span>${isCongressNow()?`<span class="livepill">En direct</span>`:""}</div></div></section>
+      <div class="meta"><span>${esc(range)}</span><span>${esc([c.venue,c.city].filter(Boolean).join(", "))}</span><span>${c.rooms.length} salles en parallèle</span>${isCongressNow()?`<span class="livepill">En direct</span>`:""}</div></div></section>
     <div class="row"><nav class="views" aria-label="Vues du programme" style="flex:1">${PVIEWS.map(([k,l])=>`<button data-act="pview" data-v="${k}" aria-current="${S.pubView===k}">${l}</button>`).join("")}</nav>
       <input class="in" id="pq" type="search" placeholder="Rechercher un intervenant, un titre, une salle…" value="${esc(S.q)}" style="max-width:340px">
       ${c.pdfPublic&&c.pdf&&!S.pvMode?`<a class="btn ghost" href="${esc(pdfUrl(false))}" target="_blank" rel="noopener" data-act="pdfopen" title="Programme complet en PDF (${esc(fmtAt(c.pdf.at))})">Programme PDF ⤓</a>`:""}</div>
@@ -1405,6 +1406,7 @@ document.addEventListener("click",async e=>{
     case "rf-comm": readRF(); S.rf.comm=v==="1"; if(!S.rf.comm) S.rf.lookup=null; render(); break;
     case "rf-type": readRF(); S.rf.regType=v; S.rf.comm=v==="poster"||v==="oral"; if(!S.rf.comm) S.rf.lookup=null; if(v==="etudiant"&&!S.rf.category) S.rf.category="Étudiant"; if(v!=="etudiant"&&S.rf.category==="Étudiant") S.rf.category=""; render(); break;
     case "rf-wa": readRF(); S.rf.whatsapp=v; render(); break;
+    case "rf-lunch": readRF(); S.rf.lunch=v; render(); break;
     case "rf-unlink": readRF(); S.rf.lookup=null; render(); break;
     case "rf-new": S.rfDone=null; S.rf=blankRF(); render(); window.scrollTo(0,0); break;
     case "rf-lookup": { readRF(); t.disabled=true; try{ const L=await api.regLookup(S.rf.ref,S.rf.email); Object.assign(S.rf,{lookup:L,firstName:L.firstName,lastName:L.lastName,email:L.email,phone:L.phone||S.rf.phone,institution:L.institution,wilaya:L.wilaya}); render(); }catch(err){ toast(err.message); } finally{ t.disabled=false; } break; }
@@ -1441,8 +1443,8 @@ document.addEventListener("click",async e=>{
     case "copy": try{ await navigator.clipboard.writeText(v); toast("Lien copié."); }catch(_){ toast(v,8000); } break;
     case "rgscan": scanBadge(); break;
     case "scanstop": stopScan(); closeModal(); break;
-    case "rgsavecfg": { const c=clone(C()), fees={}; Object.keys(P.REG_TARIFS).forEach(k=>fees[k]=$("#fee-"+k).value);
-      c.reg={open:$("#rg-open").checked,fees,feesV:2,payInfo:$("#rg-pay").value,currency:P.regConfig(c).currency}; try{ await api.saveCongress(c); await reload(); toast("Réglages des inscriptions enregistrés."); }catch(err){ toast(err.message); } break; }
+    case "rgsavecfg": { const c=clone(C()), fees={}, feesLunch={}; Object.keys(P.REG_TARIFS).forEach(k=>{ fees[k]=$("#fee-"+k).value; feesLunch[k]=$("#feel-"+k).value; });
+      c.reg={open:$("#rg-open").checked,fees,feesLunch,feesV:3,lunchLabel:$("#rg-lunchlbl").value,payInfo:$("#rg-pay").value,currency:P.regConfig(c).currency}; try{ await api.saveCongress(c); await reload(); toast("Réglages des inscriptions enregistrés."); }catch(err){ toast(err.message); } break; }
     case "login": { const name=$("#lg-name").value.trim(), pw=$("#lg-pw").value; if(!name){ $("#lg-err").innerHTML=`<div class="notice crit">Indiquez votre nom : il apparaîtra dans le journal des modifications.</div>`; return; }
       try{ const r=await api.login(pw,name); S.token=r.token; S.actor=r.name; ss.set("fapprog_auth",{token:r.token,name:r.name}); await reload(); }catch(err){ $("#lg-err").innerHTML=`<div class="notice crit">${esc(err.message)}</div>`; } break; }
     case "logout": S.token=null; S.data=null; ss.set("fapprog_auth",null); render(); break;
@@ -1582,7 +1584,7 @@ async function saveConfig(){
 /* ======================= Inscriptions au congrès ======================= */
 const RC=()=>P.regConfig((S.pub&&S.pub.congress)||C());
 const money=(n,cur)=>Number(n||0)===0?"Gratuit":Number(n).toLocaleString("fr-FR")+" "+(cur||RC().currency);
-const blankRF=()=>({regType:"",comm:false,ref:"",email:"",title:"",firstName:"",lastName:"",phone:"",whatsapp:"",whatsappNo:"",category:"",institution:"",wilaya:"",member:false,memberNo:"",lookup:null});
+const blankRF=()=>({lunch:"",regType:"",comm:false,ref:"",email:"",title:"",firstName:"",lastName:"",phone:"",whatsapp:"",whatsappNo:"",category:"",institution:"",wilaya:"",member:false,memberNo:"",lookup:null});
 S.rf=S.rf||blankRF();
 function qrSvg(text,px){
   if(!window.qrcode){ loadQR().then(()=>render()).catch(()=>{}); return `<div class="qrph" style="width:${px}px;height:${px}px">QR…</div>`; }
@@ -1597,7 +1599,7 @@ function badgeCard(b){
   return `<div class="badgecard">
     <div class="bc-top"><b>${esc(c.short||"")}</b><span>${esc(when)}${c.venue?" · "+esc(c.venue):""}</span></div>
     <div class="bc-body"><div class="bc-id">${b.title?`<span class="muted">${esc(b.title)}</span> `:""}<div class="bc-name">${esc(b.firstName)} <b>${esc(b.lastName)}</b></div>
-      <div class="small">${esc(b.institution||"")}</div><div class="bc-tags"><span class="pill">${esc(b.tarif)}</span>${b.abstractRef?`<span class="pill">${esc(b.abstractRef)}</span>`:""}</div></div>
+      <div class="small">${esc(b.institution||"")}</div><div class="bc-tags"><span class="pill">${esc(b.tarif)}</span>${b.lunch?`<span class="pill" style="background:#fff4dc;color:#8a5a00">🍽 ${esc(b.lunchLabel||"Déjeuner")}</span>`:""}${b.abstractRef?`<span class="pill">${esc(b.abstractRef)}</span>`:""}</div></div>
       <div class="bc-qr">${qrSvg(badgeUrl(b.token),148)}<div class="bc-code mono">${esc(b.code)}</div></div></div>
     <div class="bc-foot">${b.status==="annulee"?`<b style="color:var(--crit)">Inscription annulée</b>`:Number(b.amount)===0?"Inscription gratuite":b.paid?`Réglé : ${esc(money(b.amount,b.currency))}`:`À régler à l'accueil : <b>${esc(money(b.amount,b.currency))}</b>`}</div></div>`;
 }
@@ -1610,7 +1612,8 @@ function viewBadge(){
     <div class="row noprint"><button class="btn" data-act="printbadge">Imprimer / PDF</button><button class="btn ghost" data-act="mode" data-v="public">Voir le programme</button></div></div>`;
 }
 function rfTarifBox(){
-  const f=S.rf, lk=f.comm&&f.lookup; const t=P.regTarif({category:f.category,regType:f.regType,member:f.regType==="membre",decision:lk?lk.decision:"",bourse:lk?lk.bourse:false},RC());
+  const f=S.rf, lk=f.comm&&f.lookup; const t=P.regTarif({category:f.category,regType:f.regType,member:f.regType==="membre",decision:lk?lk.decision:"",bourse:lk?lk.bourse:false,lunch:f.lunch==="oui"},RC());
+  if(!f.lunch) return `<div class="tarifbox"><span class="small muted">Votre tarif</span><b>Choisissez votre formule (avec ou sans déjeuner)</b></div>`;
   return `<div class="tarifbox"><span class="small muted">Votre tarif</span><b>${esc(t.label)} · ${esc(money(t.amount))}</b>${t.key==="membre"?`<span class="tiny muted">Carte de membre à présenter à l'accueil.</span>`:t.key==="etudiant"?`<span class="tiny muted">Carte d'étudiant à présenter à l'accueil.</span>`:""}</div>`;
 }
 function viewRegister(){
@@ -1622,9 +1625,9 @@ function viewRegister(){
     <div class="row noprint"><button class="btn" data-act="printbadge">Imprimer / PDF</button><button class="btn ghost" data-act="rf-new">Inscrire une autre personne</button><button class="btn ghost" data-act="mode" data-v="public">Voir le programme</button></div></div>`;
   const F=R0.fees;
   const head=`<div class="card head stack"><span class="eyebrow">${esc(c.short)}</span><h1 class="h1">Inscription au congrès</h1>
-     <p style="margin:0">${esc(c.name)} — ${esc(fmtDay(c.days[0].date,{day:"numeric"}))}–${esc(fmtDay(c.days[c.days.length-1].date,{day:"numeric",month:"long",year:"numeric"}))}${c.venue?", "+esc(c.venue):""}.</p></div>`;
+     <p style="margin:0">${esc(c.name)} — ${esc(fmtDay(c.days[0].date,{day:"numeric"}))}–${esc(fmtDay(c.days[c.days.length-1].date,{day:"numeric",month:"long",year:"numeric"}))}${[c.venue,c.city].filter(Boolean).length?", "+esc([c.venue,c.city].filter(Boolean).join(", ")):""}.</p></div>`;
   const fees=`<div class="card stack"><h3 style="font-size:17px">Tarifs d'inscription</h3>
-     <div class="feegrid">${[["Étudiant",F.etudiant],["Membre FAP",F.membre],["Communicant poster",F.poster],["Communicant oral",F.oral],["Non membre",F.standard],["Boursier (bourse FAP retenue)",F.boursier]].map(([l,v])=>`<div><span>${esc(l)}</span><b>${esc(money(v))}</b></div>`).join("")}</div>
+     <div class="table-wrap"><table class="feetable"><thead><tr><th>Catégorie</th><th>Sans déjeuner</th><th>Avec déjeuner<br><span class="tiny">${esc(R0.lunchLabel)}</span></th></tr></thead><tbody>${[["Étudiant","etudiant"],["Membre FAP","membre"],["Communicant poster","poster"],["Communicant oral","oral"],["Non membre","standard"],["Boursier (bourse FAP retenue)","boursier"]].map(([l,k])=>`<tr><td>${esc(l)}</td><td class="mono"><b>${esc(money(F[k]))}</b></td><td class="mono"><b>${esc(money(R0.feesLunch[k]))}</b></td></tr>`).join("")}</tbody></table></div>
      <p class="small muted" style="margin:0">Carte d'étudiant ou de membre à présenter à l'accueil. Les communicants sont reconnus par la référence de leur résumé accepté.</p></div>`;
   if(!R0.open) return `<div class="wrap stack" style="max-width:820px">${head}<div class="notice info">Les inscriptions en ligne sont closes. Vous pouvez vous inscrire sur place, à l'accueil du congrès.</div>${fees}</div>`;
   const fld=(k,l,o={})=>`<div${o.wide?' style="grid-column:1/-1"':""}><label class="lbl" for="rf-${k}">${esc(l)}${o.req?' <span class="req">*</span>':""}</label>${o.sel?`<select class="sel" id="rf-${k}" data-rf="${k}"${o.lock?" disabled":""}><option value="">—</option>${o.sel.map(x=>`<option${f[k]===x?" selected":""}>${esc(x)}</option>`).join("")}</select>`:`<input class="in" id="rf-${k}" data-rf="${k}" type="${o.type||"text"}" value="${esc(f[k])}"${o.lock?" readonly":""}${o.ph?` placeholder="${esc(o.ph)}"`:""}>`}</div>`;
@@ -1641,6 +1644,7 @@ function viewRegister(){
       <div class="fgrid">${fld("title","Titre",{sel:P.TITLES})}${fld("firstName","Prénom",{req:1})}${fld("lastName","Nom",{req:1})}${fld("email","E-mail",{req:1,type:"email",lock:!!lk})}${fld("phone","Téléphone",{type:"tel",req:1})}
         <div><span class="lbl">WhatsApp sur ce numéro ? <span class="req">*</span></span><div class="seg" role="radiogroup" aria-label="WhatsApp sur ce numéro"><button type="button" data-act="rf-wa" data-v="oui" aria-pressed="${f.whatsapp==="oui"}">Oui</button><button type="button" data-act="rf-wa" data-v="non" aria-pressed="${f.whatsapp==="non"}">Non</button></div></div>
         ${f.whatsapp==="non"?fld("whatsappNo","Autre numéro WhatsApp (facultatif)",{type:"tel"}):""}
+        <div style="grid-column:1/-1"><span class="lbl">Formule <span class="req">*</span></span><div class="seg" role="radiogroup" aria-label="Formule d'inscription" style="display:inline-flex"><button type="button" data-act="rf-lunch" data-v="non" aria-pressed="${f.lunch==="non"}">Sans déjeuner</button><button type="button" data-act="rf-lunch" data-v="oui" aria-pressed="${f.lunch==="oui"}">Avec déjeuner (J1 + J2)</button></div></div>
         ${fld("category","Profession",{req:1,sel:P.REG_CATEGORIES})}${fld("institution","Établissement",{req:1,wide:1})}${fld("wilaya","Wilaya")}${f.regType==="membre"?fld("memberNo","N° d'adhérent (facultatif)"):""}</div>
       <div id="rf-tarif">${rfTarifBox()}</div>
       <p class="small muted" style="margin:0">${esc(R0.payInfo)}</p>
@@ -1660,7 +1664,7 @@ function regFiltered(){ const q=P.suggestName?String(S.rgQ||"").toLowerCase().no
     if(S.rgH==="oui"&&!r.checkedIn) return false; if(S.rgH==="non"&&r.checkedIn) return false; if(S.rgS!=="all"&&r.status==="annulee") return false;
     if(!q) return true; return [r.id,r.firstName,r.lastName,r.email,r.institution,r.abstractRef,r.phone].join(" ").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").includes(q); }); }
 function regKpis(){ const A=regs().filter(r=>r.status!=="annulee"), due=A.reduce((t,r)=>t+(+r.amount||0),0), got=A.filter(r=>r.paid).reduce((t,r)=>t+(+r.amount||0),0);
-  return `<div class="kpis"><div class="kpi"><b>${A.length}</b><span>inscrits</span></div><div class="kpi"><b>${A.filter(r=>r.checkedIn).length}</b><span>présents</span></div>
+  return `<div class="kpis"><div class="kpi"><b>${A.length}</b><span>inscrits</span></div><div class="kpi"><b>${A.filter(r=>r.checkedIn).length}</b><span>présents</span></div><div class="kpi"><b>${A.filter(r=>r.lunch).length}</b><span>avec déjeuner (J1+J2)</span></div>
     <div class="kpi"><b>${esc(money(got))}</b><span>encaissés sur ${esc(money(due))}</span></div><div class="kpi"><b>${esc(money(due-got))}</b><span>reste à encaisser</span></div></div>
     <div class="row" style="gap:6px;flex-wrap:wrap">${Object.entries(P.REG_TARIFS).map(([k,l])=>{ const n=A.filter(r=>r.tarif===k).length; return `<button class="pill${S.rgT===k?" on":""}" data-act="rgtarif" data-v="${k}">${esc(l)} · ${n}</button>`; }).join("")}</div>`; }
 function payCell(r){
@@ -1678,7 +1682,8 @@ function aRegs(){
     ${regKpis()}
     <details class="card"><summary><b>Réglages des inscriptions</b> <span class="small muted">· formulaire ${R0.open?"ouvert":"fermé"} · lien public : ${esc(link)}</span></summary>
       <div class="stack" style="margin-top:10px"><label class="switch"><input type="checkbox" id="rg-open"${R0.open?" checked":""}> Formulaire d'inscription en ligne ouvert</label>
-      <div class="fgrid">${Object.entries(P.REG_TARIFS).map(([k,l])=>`<div><label class="lbl" for="fee-${k}">${esc(l)} (${esc(R0.currency)})</label><input class="in mono" type="number" min="0" step="500" id="fee-${k}" value="${R0.fees[k]}"></div>`).join("")}</div>
+      <div class="table-wrap"><table class="feetable"><thead><tr><th>Catégorie</th><th>Sans déjeuner (${esc(R0.currency)})</th><th>Avec déjeuner (${esc(R0.currency)})</th></tr></thead><tbody>${Object.entries(P.REG_TARIFS).map(([k,l])=>`<tr><td>${esc(l)}</td><td><input class="in mono" type="number" min="0" step="500" id="fee-${k}" value="${R0.fees[k]}" aria-label="${esc(l)} sans déjeuner" style="max-width:130px;margin-left:auto"></td><td><input class="in mono" type="number" min="0" step="500" id="feel-${k}" value="${R0.feesLunch[k]}" aria-label="${esc(l)} avec déjeuner" style="max-width:130px;margin-left:auto"></td></tr>`).join("")}</tbody></table></div>
+      <div class="fgrid"><div><label class="lbl" for="rg-lunchlbl">Libellé du déjeuner</label><input class="in" id="rg-lunchlbl" value="${esc(R0.lunchLabel)}"></div></div>
       <div><label class="lbl" for="rg-pay">Modalités de paiement (affichées aux participants et dans l'e-mail)</label><textarea class="ta" id="rg-pay" rows="2">${esc(R0.payInfo)}</textarea></div>
       <p class="tiny muted" style="margin:0">Chaque personne paie le tarif le plus avantageux auquel elle a droit. Les communicants sont reconnus par la référence de leur résumé accepté (orale → tarif communicant oral, poster → tarif communicant poster, bourse retenue → gratuit).</p>
       <div class="row"><button class="btn" data-act="rgsavecfg">Enregistrer les réglages</button><button class="btn ghost" data-act="copy" data-v="${esc(link)}">Copier le lien d'inscription</button></div></div></details>
@@ -1688,7 +1693,7 @@ function aRegs(){
       <select class="sel" id="rg-s" aria-label="Statut" style="width:auto"><option value="">Inscriptions actives</option><option value="all"${S.rgS==="all"?" selected":""}>Y compris annulées</option></select></div>
       <div class="small muted">${L.length} inscription(s)</div>
       <div class="tw"><table><thead><tr><th>N°</th><th>Participant</th><th>Catégorie · établissement</th><th>Tarif</th><th>Paiement</th><th>Présence</th><th></th></tr></thead><tbody>
-      ${L.map(r=>`<tr${r.status==="annulee"?' style="opacity:.55"':""}><td class="mono">${esc(r.id)}</td><td><b>${esc(regName(r))}</b><div class="tiny muted">${esc(r.email)}${r.phone?" · "+esc(r.phone):""}${r.whatsapp==="oui"?` · <b style="color:#15803d">WhatsApp</b>`:r.whatsappNo?` · <b style="color:#15803d">WhatsApp ${esc(r.whatsappNo)}</b>`:r.whatsapp==="non"?" · pas de WhatsApp":""}</div>${r.abstractRef?`<div class="tiny mono">${esc(r.abstractRef)}${r.decision?" · "+esc(r.decision):""}</div>`:""}</td>
+      ${L.map(r=>`<tr${r.status==="annulee"?' style="opacity:.55"':""}><td class="mono">${esc(r.id)}</td><td><b>${esc(regName(r))}</b><div class="tiny muted">${esc(r.email)}${r.phone?" · "+esc(r.phone):""}${r.lunch?` · <b style="color:#8a5a00">Déjeuner</b>`:""}${r.whatsapp==="oui"?` · <b style="color:#15803d">WhatsApp</b>`:r.whatsappNo?` · <b style="color:#15803d">WhatsApp ${esc(r.whatsappNo)}</b>`:r.whatsapp==="non"?" · pas de WhatsApp":""}</div>${r.abstractRef?`<div class="tiny mono">${esc(r.abstractRef)}${r.decision?" · "+esc(r.decision):""}</div>`:""}</td>
         <td class="small">${esc(r.category)}<div class="tiny muted">${esc(r.institution)}${r.wilaya?" · "+esc(r.wilaya):""}</div></td><td class="small">${esc(r.tarifLabel)}<div class="mono">${esc(money(r.amount))}</div>${r.source==="sur_place"?`<div class="tiny muted">sur place</div>`:""}</td>
         <td>${payCell(r)}</td><td>${presCell(r)}</td><td class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn subtle sm" data-act="rgbadge" data-v="${esc(r.id)}">Badge</button><button class="btn subtle sm" data-act="rgedit" data-v="${esc(r.id)}">Modifier</button></td></tr>`).join("")||`<tr><td colspan="7" class="muted">Aucune inscription.</td></tr>`}
       </tbody></table></div></div>`;
@@ -1711,10 +1716,10 @@ function regModal(r){
   modal(`<h3 style="margin:0 0 4px">${r?"Inscription "+esc(r.id):"Inscription sur place"}</h3>
     ${!r?`<div class="card sec stack" style="padding:10px 12px"><b class="small">Communicant ? Chargez son dossier</b><div class="row" style="gap:6px"><input class="in mono" id="rm-ref" placeholder="FAP10-0078" style="width:150px"><input class="in" id="rm-lkmail" type="email" placeholder="e-mail du dépôt" style="flex:1"><button class="btn ghost sm" data-act="rmlookup">Charger</button></div><div id="rm-lk" class="tiny muted"></div></div>`
       :e.abstractRef?`<div class="small">Résumé <b class="mono">${esc(e.abstractRef)}</b> · ${esc(e.decision)}${e.bourse?" · boursier":""}</div>`:""}
-    <div class="fgrid">${fld("title","Titre",{sel:P.TITLES})}${fld("firstName","Prénom",{req:1})}${fld("lastName","Nom",{req:1})}${fld("email","E-mail",{req:1,type:"email"})}${fld("phone","Téléphone")}<div><label class="lbl" for="rm-whatsapp">WhatsApp sur ce numéro</label><select class="sel" id="rm-whatsapp"><option value="">—</option><option value="oui"${e.whatsapp==="oui"?" selected":""}>Oui</option><option value="non"${e.whatsapp==="non"?" selected":""}>Non</option></select></div>${fld("whatsappNo","Autre numéro WhatsApp")}
+    <div class="fgrid">${fld("title","Titre",{sel:P.TITLES})}${fld("firstName","Prénom",{req:1})}${fld("lastName","Nom",{req:1})}${fld("email","E-mail",{req:1,type:"email"})}${fld("phone","Téléphone")}<div><label class="lbl" for="rm-lunch">Formule</label><select class="sel" id="rm-lunch"><option value="non"${!e.lunch?" selected":""}>Sans déjeuner</option><option value="oui"${e.lunch?" selected":""}>Avec déjeuner (J1 + J2)</option></select></div><div><label class="lbl" for="rm-whatsapp">WhatsApp sur ce numéro</label><select class="sel" id="rm-whatsapp"><option value="">—</option><option value="oui"${e.whatsapp==="oui"?" selected":""}>Oui</option><option value="non"${e.whatsapp==="non"?" selected":""}>Non</option></select></div>${fld("whatsappNo","Autre numéro WhatsApp")}
       <div><label class="lbl" for="rm-regType">Catégorie d'inscription</label><select class="sel" id="rm-regType"><option value="">Automatique</option>${Object.entries(P.REG_TYPES).map(([k,l])=>`<option value="${k}"${e.regType===k?" selected":""}>${esc(l)}</option>`).join("")}</select></div>${fld("category","Profession",{req:1,sel:P.REG_CATEGORIES})}${fld("institution","Établissement",{req:1,wide:1})}${fld("wilaya","Wilaya")}${fld("memberNo","N° d'adhérent")}</div>
     <label class="chk"><input type="checkbox" id="rm-member"${e.member?" checked":""}> Membre de la FAP</label>
-    ${r?`<div class="fgrid"><div><label class="lbl" for="rm-tarif">Tarif</label><select class="sel" id="rm-tarif"><option value="">Automatique (${esc(r.tarifLabel)})</option>${Object.entries(P.REG_TARIFS).map(([k,l])=>`<option value="${k}">${esc(l)} · ${esc(money(fees[k]))}</option>`).join("")}</select></div>
+    ${r?`<div class="fgrid"><div><label class="lbl" for="rm-tarif">Tarif</label><select class="sel" id="rm-tarif"><option value="">Automatique (${esc(r.tarifLabel)})</option>${Object.entries(P.REG_TARIFS).map(([k,l])=>`<option value="${k}">${esc(l)} · ${esc(money(fees[k]))} / avec déjeuner ${esc(money(P.regConfig(C()).feesLunch[k]))}</option>`).join("")}</select></div>
         <div style="grid-column:1/-1"><label class="lbl" for="rm-note">Note interne</label><input class="in" id="rm-note" value="${esc(e.note||"")}"></div></div>`
       :`<div class="row" style="gap:14px;flex-wrap:wrap"><label class="chk"><input type="checkbox" id="rm-paynow" checked> Encaissé maintenant</label><select class="sel sm" id="rm-paymode">${Object.entries(P.REG_PAY_MODES).filter(([k])=>k!=="gratuit").map(([k,l])=>`<option value="${k}">${l}</option>`).join("")}</select>
         <label class="chk"><input type="checkbox" id="rm-checkin" checked> Marquer présent</label><label class="chk"><input type="checkbox" id="rm-mail"> Envoyer le badge par e-mail</label></div>`}
@@ -1723,12 +1728,12 @@ function regModal(r){
   S.rmLk=null;
 }
 function readRM(){ const g=k=>{ const el=$("#rm-"+k); return el?el.value:""; };
-  return { title:g("title"), firstName:g("firstName"), lastName:g("lastName"), email:g("email"), phone:g("phone"), whatsapp:g("whatsapp"), whatsappNo:g("whatsappNo"), ...(g("regType")?{regType:g("regType")}:{}), category:g("category"), institution:g("institution"), wilaya:g("wilaya"), memberNo:g("memberNo"),
+  return { title:g("title"), firstName:g("firstName"), lastName:g("lastName"), email:g("email"), phone:g("phone"), lunch:g("lunch"), whatsapp:g("whatsapp"), whatsappNo:g("whatsappNo"), ...(g("regType")?{regType:g("regType")}:{}), category:g("category"), institution:g("institution"), wilaya:g("wilaya"), memberNo:g("memberNo"),
     member:!!($("#rm-member")||{}).checked, note:g("note"), tarifOverride:g("tarif")||undefined, abstractRef:S.rmLk?S.rmLk.abstractRef:"",
     payNow:!!($("#rm-paynow")||{}).checked, payMode:g("paymode"), checkInNow:!!($("#rm-checkin")||{}).checked, sendMail:!!($("#rm-mail")||{}).checked }; }
 function regCsv(){
-  const H=["N°","Titre","Prénom","Nom","E-mail","Téléphone","WhatsApp","Autre n° WhatsApp","Catégorie d'inscription","Profession","Établissement","Wilaya","Membre","N° adhérent","Référence résumé","Décision","Boursier","Tarif","Montant","Payé","Mode","Date paiement","Présent","Arrivée","Source","Statut","Inscrit le","Note"];
-  const rows=regs().map(r=>[r.id,r.title,r.firstName,r.lastName,r.email,r.phone,r.whatsapp==="oui"?"Oui":r.whatsapp==="non"?"Non":"",r.whatsappNo,P.REG_TYPES[r.regType]||"",r.category,r.institution,r.wilaya,r.member?"Oui":"Non",r.memberNo,r.abstractRef,r.decision,r.bourse?"Oui":"Non",r.tarifLabel,r.amount,r.paid?"Oui":"Non",P.REG_PAY_MODES[r.payMode]||"",r.paidAt?fmtAt(r.paidAt):"",r.checkedIn?"Oui":"Non",r.checkedAt?fmtAt(r.checkedAt):"",r.source==="sur_place"?"Sur place":"En ligne",r.status==="annulee"?"Annulée":"Active",fmtAt(r.createdAt),r.note]);
+  const H=["N°","Titre","Prénom","Nom","E-mail","Téléphone","WhatsApp","Autre n° WhatsApp","Catégorie d'inscription","Formule","Profession","Établissement","Wilaya","Membre","N° adhérent","Référence résumé","Décision","Boursier","Tarif","Montant","Payé","Mode","Date paiement","Présent","Arrivée","Source","Statut","Inscrit le","Note"];
+  const rows=regs().map(r=>[r.id,r.title,r.firstName,r.lastName,r.email,r.phone,r.whatsapp==="oui"?"Oui":r.whatsapp==="non"?"Non":"",r.whatsappNo,P.REG_TYPES[r.regType]||"",r.lunch?"Avec déjeuner (J1+J2)":"Sans déjeuner",r.category,r.institution,r.wilaya,r.member?"Oui":"Non",r.memberNo,r.abstractRef,r.decision,r.bourse?"Oui":"Non",r.tarifLabel,r.amount,r.paid?"Oui":"Non",P.REG_PAY_MODES[r.payMode]||"",r.paidAt?fmtAt(r.paidAt):"",r.checkedIn?"Oui":"Non",r.checkedAt?fmtAt(r.checkedAt):"",r.source==="sur_place"?"Sur place":"En ligne",r.status==="annulee"?"Annulée":"Active",fmtAt(r.createdAt),r.note]);
   const csv="﻿"+[H].concat(rows).map(x=>x.map(v=>{ v=String(v??""); return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }).join(";")).join("\r\n");
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})); a.download="inscriptions-"+new Date().toISOString().slice(0,10)+".csv"; document.body.appendChild(a); a.click(); a.remove();
 }
