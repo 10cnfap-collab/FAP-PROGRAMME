@@ -483,6 +483,11 @@ function liveStripHtml(){
     ${cur.length||brk?`<div class="li"><span class="lab">En cours</span>${brk?`<button disabled><b>${esc(brk.title||"Pause")}</b> <span class="small muted">· jusqu'à ${esc(brk.end)}</span></button>`:""}${cur.map(it).join("")}</div>`:""}
     ${next.length?`<div class="li"><span class="lab">À suivre</span>${next.map(it).join("")}</div>`:""}</div>`;
 }
+/* Déjeuner : servi sur un large créneau (ex. 11:30–14:30) ; le programme scientifique ne s'arrête que sur la pause (ex. 12:30–13:30) */
+function lunchOf(c){ const l=(c&&c.lunchInfo)||{}; return l.show===false||!l.from||!l.to?null:l; }
+const hfr=t=>String(t||"").replace(":","h");
+function lunchText(c,short){ const l=lunchOf(c); if(!l) return ""; return short?`Déjeuner servi de ${hfr(l.from)} à ${hfr(l.to)}`:`Le déjeuner est servi de ${hfr(l.from)} à ${hfr(l.to)} : vous pouvez vous y présenter à tout moment sur ce créneau, y compris pendant les sessions.${l.pauseFrom&&l.pauseTo?` Le programme scientifique fait une pause de ${hfr(l.pauseFrom)} à ${hfr(l.pauseTo)}.`:""}`; }
+const isLunch=s=>s&&s.type==="break"&&/d[ée]jeuner|lunch/i.test(s.title||"");
 function liveState(s){ const n=NOW(); if(s.day!==n.day) return s.day<n.day?"past":""; if(P.toMin(s.end)<=n.min) return "past"; if(P.toMin(s.start)<=n.min) return "now"; return ""; }
 function isCongressNow(){ const n=NOW(); return C().days.some(d=>d.date===n.day); }
 function viewPublic(){
@@ -497,6 +502,7 @@ function viewPublic(){
       <input class="in" id="pq" type="search" placeholder="Rechercher un intervenant, un titre, une salle…" value="${esc(S.q)}" style="max-width:340px">
       ${c.pdfPublic&&c.pdf&&!S.pvMode?`<a class="btn ghost" href="${esc(pdfUrl(false))}" target="_blank" rel="noopener" data-act="pdfopen" title="Programme complet en PDF (${esc(fmtAt(c.pdf.at))})">Programme PDF ⤓</a>`:""}</div>
     ${isDefinitive(c)?`<div class="provi d">✓ <span><b>Programme définitif.</b></span></div>`:`<div class="provi p">⏳ <span><b>Programme provisoire</b> — il peut encore évoluer et deviendra définitif la veille du congrès, le ${esc(fmtDay(eveOf(c),{weekday:"long",day:"numeric",month:"long",year:"numeric"}))}.</span></div>`}
+    ${lunchOf(c)?`<div class="provi" style="background:#fff8ec;border:1px solid #f1d8a8;color:#6b4a00">🍽 <span><b>Déjeuner (J1 et J2) :</b> ${esc(lunchText(c))}</span></div>`:""}
     ${S.pubView==="grille"||S.pubView==="chrono"?liveStripHtml():""}
     ${legend()}
     ${!S.pub.sessions.length?`<div class="card empty">Le programme scientifique sera publié prochainement.</div>`:({grille:pubGrid,salle:pubRoom,chrono:pubChrono,intervenants:pubDir,themes:pubThemes})[S.pubView]()}
@@ -620,10 +626,10 @@ function buildPdfDoc(pub,logos,bk,imgs){
   const synopsis=c.days.map((d,di)=>{ const L=ses.filter(s=>s.day===d.date); if(!L.length) return [];
     const R=c.rooms, cuts=[...new Set(L.flatMap(s=>[P.toMin(s.start),P.toMin(s.end)]))].sort((a,b)=>a-b);
     const rows=[]; for(let i=0;i+1<cuts.length;i++) rows.push([cuts[i],cuts[i+1]]);
-    const X0=36, W=841.89-72, TCW=36, GAP=1.6, cw=(W-TCW)/R.length, Y0=54, BANDH=30, HY=Y0+BANDH+6, HH=18, GY=HY+HH+GAP, LEGY=530, budget=LEGY-8-GY-rows.length*GAP;
+    const X0=36, W=841.89-72, TCW=36, GAP=1.6, cw=(W-TCW)/R.length, Y0=54, BANDH=30, HY=Y0+BANDH+6, HH=18, GY=HY+HH+GAP, LEGY=lunchOf(c)?514:530, budget=LEGY-8-GY-rows.length*GAP;
     const span=s=>{ const a=P.toMin(s.start), i0=rows.findIndex(([x])=>x===a); return {i0,rs:Math.max(1,rows.filter(([x,y])=>x>=a&&y<=P.toMin(s.end)).length)}; };
     /* intitulé complet, jamais tronqué : c'est la taille du texte qui s'adapte */
-    const titleOf=s=>String(s.title||tyL(s));
+    const titleOf=s=>String(s.title||tyL(s))+(isLunch(s)&&lunchOf(c)?" · "+lunchText(c,true):"");
     const wrapLines=(t,w)=>{ let n=1, cur=0; String(t).split(/\s+/).forEach(x=>{ const l=x.length; if(cur&&cur+1+l>w){ n++; cur=l; } else cur+=(cur?1:0)+l; if(cur>w){ n+=Math.floor((cur-1)/w); cur=cur%w||w; } }); return n; };
     const est=(s,fz,cs,rs)=>{ const w=Math.max(6,Math.floor((cw*cs-GAP-8)/(3.55*fz))), lines=wrapLines(titleOf(s),w); return 5.8*fz*1.2+lines*6.8*fz*1.17+(s.type==="posters"&&(s.posters||[]).length?5.8*fz*1.2:0)+5; };
     const needAt=fz=>{ const need=rows.map(()=>8*fz+3); L.forEach(s=>{ const {i0,rs}=span(s); if(i0<0) return; const h=est(s,fz,s.allRooms?R.length:1,rs)+(rs-1)*0; for(let k=0;k<rs;k++) need[i0+k]=Math.max(need[i0+k],(h-(rs-1)*GAP)/rs); }); return need; };
@@ -640,11 +646,12 @@ function buildPdfDoc(pub,logos,bk,imgs){
     L.forEach(s=>{ const {i0,rs}=span(s); if(i0<0) return; const cs=s.allRooms?R.length:1, j=s.allRooms?0:R.findIndex(r=>r.id===s.roomId); if(j<0) return;
       const h=ry[i0+rs-1]+rh[i0+rs-1]-ry[i0], e=est(s,fz,cs,rs), n=(s.posters||[]).length;
       out.push(box(X0+TCW+j*cw,ry[i0],cw*cs-GAP,h,TT[s.type]||SOFT,{stack:[{text:[s.code?{text:s.code+"  ",bold:true,color:TC[s.type]||FAP}:"",{text:s.start+"–"+s.end,color:MUTED}],fontSize:5.8*fz,lineHeight:1.2},{text:titleOf(s),bold:true,fontSize:6.8*fz,lineHeight:1.17,color:INK},s.type==="posters"&&n?{text:n+" posters",fontSize:5.8*fz,lineHeight:1.2,color:TC.posters}:""],alignment:"center",margin:[4,Math.max(1,(h-e)/2+2),4,0]})); });
+    if(lunchOf(c)) { const l=lunchOf(c); out.push({absolutePosition:{x:X0,y:LEGY+13},text:[{text:"Déjeuner : ",bold:true,color:NAVY},`servi de ${hfr(l.from)} à ${hfr(l.to)}, accessible à tout moment sur ce créneau, y compris pendant les sessions${l.pauseFrom&&l.pauseTo?` · pause du programme scientifique de ${hfr(l.pauseFrom)} à ${hfr(l.pauseTo)}`:""}.`],fontSize:7.5,color:MUTED}); }
     out.push({absolutePosition:{x:X0,y:LEGY},columns:types.map(k=>({width:"auto",text:[{text:"    ",background:TT[k]},{text:"  "+((P.TYPES[k]||{}).label||k),color:MUTED}],fontSize:7.5,margin:[0,0,12,0]}))});
     return out; }).flat();
   /* --- Blocs de session détaillés --- */
   const block=s=>{ const col=TC[s.type]||FAP;
-    if(s.type==="break") return {table:{widths:["*"],body:[[{text:[{text:s.start+"–"+s.end+"   ",bold:true},s.title||tyL(s),s.allRooms?"":"  ·  "+rn(s.roomId)],fontSize:8.5,color:MUTED,fillColor:"#f1f4f7",margin:[8,3,8,3]}]]},layout:"noBorders",margin:[0,0,0,6]};
+    if(s.type==="break") return {table:{widths:["*"],body:[[{text:[{text:s.start+"–"+s.end+"   ",bold:true},s.title||tyL(s),s.allRooms?"":"  ·  "+rn(s.roomId),isLunch(s)&&lunchOf(c)?"  ·  "+lunchText(c,true):""],fontSize:8.5,color:MUTED,fillColor:"#f1f4f7",margin:[8,3,8,3]}]]},layout:"noBorders",margin:[0,0,0,6]};
     const st=[{columns:[{text:s.start+"–"+s.end,bold:true,width:"auto",fontSize:9.5,color:INK},{text:s.allRooms?"Toutes salles":rn(s.roomId),width:"auto",fontSize:9,bold:true,color:NAVY,margin:[8,0,0,0]},s.code?{text:" "+s.code+" ",width:"auto",fontSize:8.5,bold:true,color:"white",background:col,margin:[8,0,0,0]}:{text:"",width:"auto"},{text:tyL(s).toUpperCase()+(s.draft?"  ·  NON PUBLIÉ":""),alignment:"right",fontSize:7.5,bold:true,color:s.draft?"#b3261e":col,characterSpacing:.6}],columnGap:0},
       {text:s.title||"",bold:true,fontSize:11.5,color:INK,margin:[0,4,0,0]}];
     if(s.subtitle) st.push({text:s.subtitle,fontSize:9,color:MUTED}); if(s.theme) st.push({text:s.theme,fontSize:8,color:FAP,margin:[0,1,0,0]});
@@ -721,7 +728,7 @@ function printProgramme(){
   const nm=p=>p?esc(p.name)+(p.institution?` <span class="inst">${esc(p.institution)}</span>`:""):"";
   const grp=(t,l)=>l&&l.length?`<div class="grp"><span class="lab">${t}</span> ${l.map(nm).join(" · ")}</div>`:"";
   const sess=s=>{ const ty=s.type==="ceremony"?(s.kind||"Cérémonie"):(P.TYPES[s.type]||{}).label||"";
-    if(s.type==="break") return `<div class="brk"><span class="tm">${esc(s.start)}–${esc(s.end)}</span> ${esc(s.title||ty)}${s.allRooms?"":" · "+esc(rn(s.roomId))}</div>`;
+    if(s.type==="break") return `<div class="brk"><span class="tm">${esc(s.start)}–${esc(s.end)}</span> ${esc(s.title||ty)}${s.allRooms?"":" · "+esc(rn(s.roomId))}${isLunch(s)&&lunchOf(C())?" · "+esc(lunchText(C(),true)):""}</div>`;
     return `<section class="ses k-${esc(s.type)}"><div class="sh"><span class="tm">${esc(s.start)}–${esc(s.end)}</span><span class="room">${esc(s.allRooms?"Toutes salles":rn(s.roomId))}</span>${s.code?`<span class="code">${esc(s.code)}</span>`:""}<span class="ty">${esc(ty)}</span></div>
       <h3>${esc(s.title)}</h3>${s.subtitle?`<div class="sub">${esc(s.subtitle)}</div>`:""}${s.theme?`<div class="theme">${esc(s.theme)}</div>`:""}
       ${grp("Modération",s.moderators)}${grp("Panélistes",s.panelists)}${grp("Animation",(s.facilitators||[]).concat(s.instructors||[]))}
@@ -906,7 +913,7 @@ function timeGrid(o){
   const t0=P.toMin(c.dayStart||"08:30"), t1=P.toMin(c.dayEnd||"20:30"), H=(t1-t0);
   const y=m=>`calc(var(--ppm) * ${m-t0})`, h=m=>`calc(var(--ppm) * ${m})`;
   const times=[]; for(let m=Math.ceil((t0+1)/30)*30;m<t1;m+=30) times.push(m);
-  const bands=o.sessions.filter(s=>s.allRooms).map(s=>`<div class="band" data-act="${o.mode==="public"?"psession":"edit"}" data-v="${esc(s.id)}" style="top:${y(P.toMin(s.start))};height:calc(${h(P.toMin(s.end)-P.toMin(s.start))} - 2px);left:4px;width:calc(${o.rooms.length*100}% - 8px)">${esc(s.title||"Pause")} · <span class="mono">${esc(s.start)}–${esc(s.end)}</span>${o.mode==="admin"&&!s.visible?" · masqué":""}</div>`).join("");
+  const bands=o.sessions.filter(s=>s.allRooms).map(s=>`<div class="band" data-act="${o.mode==="public"?"psession":"edit"}" data-v="${esc(s.id)}" style="top:${y(P.toMin(s.start))};height:calc(${h(P.toMin(s.end)-P.toMin(s.start))} - 2px);left:4px;width:calc(${o.rooms.length*100}% - 8px)">${esc(s.title||"Pause")} · <span class="mono">${esc(s.start)}–${esc(s.end)}</span>${isLunch(s)&&lunchOf(C())?` · <span style="font-weight:600">🍽 ${esc(lunchText(C(),true))}</span>`:""}${o.mode==="admin"&&!s.visible?" · masqué":""}</div>`).join("");
   const cols=o.rooms.map((r,ri)=>{
     const closed=(o.blocks||[]).filter(b=>b.day===o.day&&b.rooms.includes(r.id)).map(b=>`<div class="blk-closed" style="top:${y(P.toMin(b.from))};height:${h(P.toMin(b.to)-P.toMin(b.from))}">Salle fermée<br>${esc(b.label)}</div>`).join("");
     const ev=o.sessions.filter(s=>!s.allRooms&&s.roomId===r.id).map(s=>evBlock(s,o.mode,y,h)).join("");
@@ -1190,6 +1197,12 @@ function aConfig(){
   const c=C();
   return `<div><span class="eyebrow">Multi-éditions</span><h1 class="h1">Configuration du congrès</h1></div>
    <div class="notice info">Le programme en PDF se génère dans l'onglet « Aperçu & PDF », qui montre aussi l'aperçu public de tout le programme.</div>
+   ${(()=>{ const l=c.lunchInfo||{show:true,from:"11:30",to:"14:30",pauseFrom:"12:30",pauseTo:"13:30"}; return `<div class="card stack"><h3 style="font-size:16px;margin:0">Déjeuner</h3><p class="small muted" style="margin:0">Le déjeuner est servi sur un large créneau ; le programme scientifique ne s'arrête que pendant la pause. Mentionné sur le programme public, la grille, le synopsis et le détail du PDF.</p>
+     <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><label class="switch"><input type="checkbox" id="lu-show"${l.show!==false?" checked":""}> Afficher</label>
+       <div><label class="lbl" for="lu-from">Servi de</label><input class="in" type="time" id="lu-from" value="${esc(l.from||"")}" style="width:115px"></div><div><label class="lbl" for="lu-to">à</label><input class="in" type="time" id="lu-to" value="${esc(l.to||"")}" style="width:115px"></div>
+       <div><label class="lbl" for="lu-pf">Pause du programme de</label><input class="in" type="time" id="lu-pf" value="${esc(l.pauseFrom||"")}" style="width:115px"></div><div><label class="lbl" for="lu-pt">à</label><input class="in" type="time" id="lu-pt" value="${esc(l.pauseTo||"")}" style="width:115px"></div>
+       <button class="btn sm" data-act="lusave">Enregistrer</button></div>
+     <div class="notice info small">Aperçu : ${esc(lunchText({lunchInfo:l}))}</div></div>`; })()}
    ${aBooklet()}
    <div class="card stack"><h3 style="font-size:16px">Édition</h3><div class="fgrid">
      <div><label class="lbl" for="cf-name">Intitulé</label><input class="in" id="cf-name" value="${esc(c.name)}"></div><div><label class="lbl" for="cf-short">Intitulé court</label><input class="in" id="cf-short" value="${esc(c.short)}"></div>
@@ -1544,6 +1557,7 @@ document.addEventListener("click",async e=>{
   if(/^(rgtab|cm[a-z]+)$/.test(a)) return regComm(a,v);
   if(/^bk[a-z]+$/.test(a)) return bkAct(a,v,t);
   if(a==="simnow"){ const tm=$("#sim-time").value||"10:00"; S.simNow={day:$("#sim-day").value,min:P.toMin(tm)}; S.pubDay=S.simNow.day; render(); return; }
+  if(a==="lusave"){ const c=clone(C()); c.lunchInfo={show:$("#lu-show").checked,from:$("#lu-from").value,to:$("#lu-to").value,pauseFrom:$("#lu-pf").value,pauseTo:$("#lu-pt").value}; try{ await api.saveCongress(c); await reload(); render(); toast("Horaires du déjeuner enregistrés. Régénérez le PDF pour les y faire figurer.",6000); }catch(e){ toast(e.message,6000); } return; }
   if(a==="rgdups"){ S.rgD=!S.rgD; render(); return; }
   if(a==="simreal"){ S.simNow=null; render(); return; }
   if(a==="ev"||a==="psession"){ if(S.mode==="public"||(S.mode==="admin"&&S.tab==="apercu")) pubSessionModal(v); return; }
@@ -1787,7 +1801,7 @@ function viewRegister(){
   const head=`<div class="card head stack"><span class="eyebrow">${esc(c.short)}</span><h1 class="h1">Inscription au congrès</h1>
      <p style="margin:0">${esc(c.name)} — ${esc(fmtDay(c.days[0].date,{day:"numeric"}))}–${esc(fmtDay(c.days[c.days.length-1].date,{day:"numeric",month:"long",year:"numeric"}))}${[c.venue,c.city].filter(Boolean).length?", "+esc([c.venue,c.city].filter(Boolean).join(", ")):""}.</p></div>`;
   const fees=`<div class="card stack"><h3 style="font-size:17px">Tarifs d'inscription</h3>
-     <div class="table-wrap"><table class="feetable"><thead><tr><th>Catégorie</th><th>Sans déjeuner</th><th>Avec déjeuner<br><span class="tiny">${esc(R0.lunchLabel)}</span></th></tr></thead><tbody>${[["Étudiant","etudiant"],["Membre FAP","membre"],["Communicant poster","poster"],["Communicant oral","oral"],["Non membre","standard"],["Boursier (bourse FAP retenue)","boursier"]].map(([l,k])=>`<tr><td>${esc(l)}</td><td class="mono"><b>${esc(money(F[k]))}</b></td><td class="mono"><b>${esc(money(R0.feesLunch[k]))}</b></td></tr>`).join("")}</tbody></table></div>
+     <div class="table-wrap"><table class="feetable"><thead><tr><th>Catégorie</th><th>Sans déjeuner</th><th>Avec déjeuner<br><span class="tiny">${esc(R0.lunchLabel)}</span></th></tr></thead><tbody>${[["Étudiant","etudiant"],["Membre FAP","membre"],["Communicant poster","poster"],["Communicant oral","oral"],["Non membre","standard"],["Boursier (bourse FAP retenue)","boursier"]].map(([l,k])=>`<tr><td>${esc(l)}</td><td class="mono"><b>${esc(money(F[k]))}</b></td><td class="mono"><b>${esc(money(R0.feesLunch[k]))}</b></td></tr>`).join("")}</tbody></table></div>${lunchOf(C())?`<p class="tiny muted" style="margin:4px 0 0">🍽 ${esc(lunchText(C()))}</p>`:""}
      <p class="small muted" style="margin:0">Carte d'étudiant ou de membre à présenter à l'accueil. Les communicants sont reconnus par la référence de leur résumé accepté.</p></div>`;
   if(!R0.open) return `<div class="wrap stack" style="max-width:820px">${head}<div class="notice info">Les inscriptions en ligne sont closes. Vous pouvez vous inscrire sur place, à l'accueil du congrès.</div>${fees}</div>`;
   const fld=(k,l,o={})=>`<div${o.wide?' style="grid-column:1/-1"':""}><label class="lbl" for="rf-${k}">${esc(l)}${o.req?' <span class="req">*</span>':""}</label>${o.sel?`<select class="sel" id="rf-${k}" data-rf="${k}"${o.lock?" disabled":""}><option value="">—</option>${o.sel.map(x=>`<option${f[k]===x?" selected":""}>${esc(x)}</option>`).join("")}</select>`:`<input class="in" id="rf-${k}" data-rf="${k}" type="${o.type||"text"}" value="${esc(f[k])}"${o.lock?" readonly":""}${o.ph?` placeholder="${esc(o.ph)}"`:""}>`}</div>`;
