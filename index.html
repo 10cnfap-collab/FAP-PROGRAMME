@@ -307,6 +307,10 @@ tr.clk{cursor:pointer} tr.clk:hover td{background:var(--grid)}
 .cm-prog{height:10px;background:var(--grid);border-radius:99px;overflow:hidden}.cm-prog i{display:block;height:100%;background:var(--ok,#15803d);transition:width .3s}
 .cm-h{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--grid);padding-bottom:6px}
 .bk-sec>summary{cursor:pointer;padding:6px 0}.bk-row{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:10px;background:#fbfdff}
+.ev-card{border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff}.ev-card.ok{border-color:#a7dfbd;background:#f5fcf8}.ev-card.abs{border-color:#f3c1c4;background:#fff7f7}
+.ev-board{min-width:40px;height:40px;border-radius:10px;background:var(--soft);display:grid;place-items:center;font-weight:800;font-family:var(--f-mono);color:var(--fap)}
+.ev-prog{height:8px;border-radius:99px;background:rgba(255,255,255,.25);overflow:hidden;margin-top:6px}.ev-prog i{display:block;height:100%;background:#ffd76a}
+.ev-page .seg button[aria-pressed="true"][data-v="1"]{background:#15803d;color:#fff}.ev-page .seg button[aria-pressed="true"][data-v="0"]{background:#b4141f;color:#fff}
 .feetable{width:100%;border-collapse:collapse}.feetable th,.feetable td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}.feetable th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}.feetable td:not(:first-child),.feetable th:not(:first-child){text-align:right}
 .regtypes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.regtype{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-weight:600;background:var(--card,#fff)}.regtype:has(input:checked){border-color:var(--accent,#0a72b3);box-shadow:inset 0 0 0 1px var(--accent,#0a72b3);background:var(--tint,#e8f2fb)}.regtype input{accent-color:var(--accent,#0a72b3)}
 .badgecard{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;color:#111;max-width:560px;width:100%;box-shadow:0 2px 10px rgba(0,0,0,.06)}
@@ -425,6 +429,10 @@ if(LIVE){
   api.pdfDelete=async()=>{ ls.set("pdfmeta",null); ls.set("pdfdata",null); return true; };
   api.pdfGetDemo=async()=>ls.get("pdfdata");
   const _gp=api.getPublic; api.getPublic=async()=>{ const d=await _gp(); const m=ls.get("pdfmeta"); d.congress.pdf=d.congress.pdfPublic&&m?{at:m.at,size:m.size}:null; return d; };
+  api.evalLinks=async()=>{ const o={}; (await api.getState()).sessions.filter(s=>s.type==="posters").forEach(s=>(s.evaluators||[]).forEach(pid=>o[pid]="demo"+pid.toLowerCase()+"tok")); return o; };
+  api.evalGet=async(pid,t)=>{ if(t!=="demo"+String(pid).toLowerCase()+"tok") throw new Error("Lien d'évaluation invalide. Utilisez le lien reçu par e-mail."); const st=await api.getState(), v=P.evalView(st.congress,st.sessions,st.persons,pid), g={}; Object.entries(ls.get("peval")||{}).forEach(([k,x])=>{ const [sid,poid,p]=k.split("|"); if(p===pid) g[sid+"|"+poid]=x; }); v.grades=g; return v; };
+  api.evalSave=async(pid,t,sid,poid,grade)=>{ const st=await api.getState(); if(st.congress.posterEvalOpen===false) throw new Error("L'évaluation des posters est clôturée."); const s=st.sessions.find(x=>x.id===sid&&(x.evaluators||[]).includes(pid)); if(!s) throw new Error("Vous n'êtes pas évaluateur de cette session."); const g=Object.assign(P.cleanGrade(grade),{at:new Date().toISOString()}), m=ls.get("peval")||{}; m[sid+"|"+poid+"|"+pid]=g; ls.set("peval",m); return g; };
+  api.evalResults=async()=>Object.entries(ls.get("peval")||{}).map(([k,x])=>{ const [sid,poid,pid]=k.split("|"); return Object.assign({sid,poid,pid},x); });
   api.imgPut=async(id,d)=>{ const m=ls.get("imgs")||{}; m[id]=d; ls.set("imgs",m); return true; };
   api.imgGet=async ids=>{ const m=ls.get("imgs")||{}, o={}; (ids||[]).forEach(k=>{ if(m[k]) o[k]=m[k]; }); return o; };
   api.imgDel=async id=>{ const m=ls.get("imgs")||{}; delete m[id]; ls.set("imgs",m); return true; };
@@ -454,7 +462,7 @@ function render(){
   $("#m-reg").setAttribute("aria-current",String(S.mode==="inscription"));
   $("#demoBadge").hidden=LIVE;
   const c=C(); $("#brandName").textContent=c.short?("Programme · "+c.short):"Programme scientifique";
-  $("#app").innerHTML = S.mode==="public" ? viewPublic() : S.mode==="proposer" ? viewPropose() : S.mode==="inscription" ? viewRegister() : S.mode==="badge" ? viewBadge() : (S.token&&S.data ? viewAdmin() : viewLogin());
+  $("#app").innerHTML = S.mode==="public" ? viewPublic() : S.mode==="proposer" ? viewPropose() : S.mode==="inscription" ? viewRegister() : S.mode==="badge" ? viewBadge() : S.mode==="eval" ? viewEval() : (S.token&&S.data ? viewAdmin() : viewLogin());
   after();
 }
 function after(){ if(S.mode==="admin"&&S.tab==="builder"&&S.data) bindGrid(); if(S.mode==="admin"&&S.tab==="config"&&S.data) renderQR(); placeNow(); netbar(); }
@@ -949,7 +957,7 @@ function placeNow(){
 setInterval(()=>{ if(isCongressNow()) { if(S.mode==="public"&&!$(".scrim")&&!(document.activeElement&&document.activeElement.id==="pq")) render(); else placeNow(); } },30000);
 
 /* ======================= Administration ======================= */
-const TABS=[["dash","Tableau de bord"],["builder","Constructeur"],["regs","Inscriptions"],["sessions","Sessions"],["people","Intervenants"],["symposia","Symposiums"],["apercu","Aperçu & PDF"],["audit","Journal"],["config","Configuration"]];
+const TABS=[["dash","Tableau de bord"],["builder","Constructeur"],["regs","Inscriptions"],["sessions","Sessions"],["people","Intervenants"],["symposia","Symposiums"],["peval","Évaluation posters"],["apercu","Aperçu & PDF"],["audit","Journal"],["config","Configuration"]];
 function viewLogin(){
   return `<div class="wrap" style="max-width:460px"><div class="card head stack" style="text-align:center"><span class="mark" style="width:64px;height:64px;display:block;margin:0 auto 4px"></span><span class="eyebrow">Espace d'administration</span><h1 class="h1">Programme scientifique</h1>
     <p class="muted" style="margin:0">Accès réservé au comité d'organisation.</p>
@@ -962,7 +970,7 @@ function viewAdmin(){ if(S.tab==="proposals") S.tab="dash";
   const nc=ISSUES.filter(i=>i.level==="critique").length;
   return `<div class="wrap admin"><nav class="rail" aria-label="Administration">${TABS.map(([k,l])=>`<button data-act="tab" data-v="${k}" aria-current="${S.tab===k}">${l}${k==="builder"&&nc?`<span class="badge">${nc}</span>`:""}${k==="proposals"&&newProps()?`<span class="badge" style="background:var(--royal)">${newProps()}</span>`:""}</button>`).join("")}
     <div class="who">Connecté : <b>${esc(S.actor)}</b><br><button class="btn subtle sm" data-act="logout" style="padding-left:0">Déconnexion</button></div></nav>
-    <div class="stack" style="min-width:0">${({dash:aDash,builder:aBuilder,proposals:aProposals,regs:aRegs,sessions:aSessions,people:aPeople,symposia:aSymposia,audit:aAudit,config:aConfig,apercu:aApercu})[S.tab]()}</div></div>`;
+    <div class="stack" style="min-width:0">${({dash:aDash,builder:aBuilder,proposals:aProposals,regs:aRegs,sessions:aSessions,people:aPeople,symposia:aSymposia,audit:aAudit,config:aConfig,apercu:aApercu,peval:aPeval})[S.tab]()}</div></div>`;
 }
 const sessionsAll=()=>(S.data.sessions||[]);
 const sessionsActive=()=>sessionsAll().filter(s=>!P.INACTIVE.includes(s.status));
@@ -1081,7 +1089,9 @@ function aSessions(){
     <select class="sel" id="fs-theme" style="width:auto;max-width:240px"><option value="">Thème</option>${C().themes.map(t=>`<option${f.theme===t?" selected":""}>${esc(t)}</option>`).join("")}</select></div>
    ${sel.length?`<div class="notice info row"><b>${sel.length} sélectionnée${sel.length>1?"s":""}</b><span class="spacer"></span>
      <select class="sel" id="bulk-st" style="width:auto"><option value="">Changer le statut…</option>${["en_preparation","a_valider","valide","publie","annule","archive"].map(k=>`<option value="${k}">${P.STATUS[k].label}</option>`).join("")}</select>
-     <button class="btn sm" data-act="bulk">Appliquer</button>${sel.length===2?`<button class="btn gold sm" data-act="swap" data-a="${esc(sel[0])}" data-b="${esc(sel[1])}">⇄ Échanger le contenu</button>`:""}<button class="btn ghost sm" data-act="selclear">Désélectionner</button></div>`:`<p class="small muted" style="margin:0">Astuce : cochez deux sessions pour échanger leur contenu.</p>`}
+     <button class="btn sm" data-act="bulk">Appliquer</button>
+     <span style="border-left:1px solid var(--line);height:24px"></span><label class="small" for="bulk-min">Reporter de</label><input class="in mono" type="number" step="5" id="bulk-min" value="15" style="width:76px" aria-label="Minutes de décalage"><span class="small">min</span>
+     <select class="sel" id="bulk-day" style="width:auto"><option value="">même jour</option>${C().days.map(d=>`<option value="${d.date}">→ ${esc(d.label||"")} ${esc(fmtDay(d.date))}</option>`).join("")}</select><button class="btn ghost sm" data-act="bulkshift">⏩ Reporter</button>${sel.length===2?`<button class="btn gold sm" data-act="swap" data-a="${esc(sel[0])}" data-b="${esc(sel[1])}">⇄ Échanger le contenu</button>`:""}<button class="btn ghost sm" data-act="selclear">Désélectionner</button></div>`:`<p class="small muted" style="margin:0">Astuce : cochez des sessions pour les <b>reporter</b> (décaler de x minutes ou vers un autre jour), changer leur statut, ou cochez-en deux pour échanger leur contenu.</p>`}
    <div class="tw"><table><thead><tr><th><input type="checkbox" id="selall" aria-label="Tout sélectionner"${L.length&&L.every(s=>S.sel.has(s.id))?" checked":""}></th><th>N°</th><th>Horaire</th><th>Salle</th><th>Activité</th><th>Préparation</th><th>Conflits</th><th>Public</th><th>Statut</th></tr></thead><tbody>
    ${L.map(s=>{ const c=crit(s.id).length, a=(BYS[s.id]||[]).length-c; return `<tr class="clk" data-act="edit" data-v="${esc(s.id)}"><td data-stop="1"><input type="checkbox" data-sel="${esc(s.id)}"${S.sel.has(s.id)?" checked":""} aria-label="Sélectionner"></td>
      <td>${codeTag(s,true)}</td><td class="mono small" style="white-space:nowrap">${esc(fmtDay(s.day,{day:"2-digit",month:"2-digit"}))}<br>${esc(s.start)}–${esc(s.end)}</td><td class="small">${esc(s.allRooms?"Toutes salles":roomName(s.roomId))}</td>
@@ -1193,6 +1203,72 @@ async function bkUpload(input){
   catch(e){ toast(e.message,6000); }
 }
 
+/* ===================== Évaluation des posters (jury) ===================== */
+const EVAL_RULES=["Chaque poster est évalué sur place, devant son panneau, pendant la session.","Indiquez d'abord si le présentateur est <b>présent</b> ou <b>absent</b> à son poster.","Si présent : attribuez une <b>note sur 20</b> (quarts de point acceptés) en tenant compte de la qualité scientifique, de la clarté du poster et de la présentation orale / réponses aux questions.","Un poster absent ne reçoit pas de note et ne peut pas être primé.","Chaque saisie est enregistrée automatiquement ; vous pouvez la corriger tant que l'évaluation est ouverte."];
+const evalLink=(pid,tok)=>location.href.split("#")[0]+"#eval/"+pid+"."+tok;
+function viewEval(){
+  const E=S.ev; if(S.evErr) return `<div class="wrap" style="max-width:760px;padding:30px 16px"><div class="card stack"><h1 class="h1" style="font-size:22px">Évaluation des posters</h1><div class="notice crit">${esc(S.evErr)}</div></div></div>`;
+  if(!E) return `<div class="wrap" style="padding:40px 16px"><p class="muted">Chargement…</p></div>`;
+  const G=E.grades||{}, done=s=>s.posters.filter(p=>{ const g=G[s.id+"|"+p.id]; return g&&(g.present===false||(g.present===true&&g.score!=null)); }).length, tot=E.sessions.reduce((t,s)=>t+s.posters.length,0), dn=E.sessions.reduce((t,s)=>t+done(s),0);
+  return `<div class="wrap ev-page" style="max-width:900px;padding:18px 14px 60px">
+   <div class="card stack" style="gap:6px;background:linear-gradient(135deg,#0d6fb8,#0b3c6b);color:#fff;border:0"><span class="eyebrow" style="color:#ffd76a">${esc(E.congress.short||"")} · Jury des posters</span><h1 class="h1" style="color:#fff;font-size:24px;margin:0">Évaluation des posters</h1><div>Évaluateur : <b>${esc(E.evaluator.name)}</b></div>
+     <div class="ev-prog"><i style="width:${tot?dn/tot*100:0}%"></i></div><div class="small">${dn} / ${tot} poster(s) évalué(s)</div></div>
+   ${E.open?"":`<div class="notice warn">L'évaluation est clôturée : vos notes sont affichées en lecture seule.</div>`}
+   <details class="card"${dn?"":" open"}><summary><b>Modalités d'évaluation</b></summary><ol class="small" style="margin:8px 0 0 18px;line-height:1.6">${EVAL_RULES.map(x=>`<li>${x}</li>`).join("")}</ol></details>
+   ${E.sessions.length?E.sessions.map(s=>`<div class="card stack" style="gap:10px"><div class="row" style="flex-wrap:wrap;gap:8px"><div><b>${esc(s.code?s.code+" · ":"")}${esc(s.title||"Session posters")}</b><div class="small muted">${esc(fmtDay(s.day,{weekday:"long",day:"numeric",month:"long"}))} · ${esc(s.start)}–${esc(s.end)} · ${esc(s.room)}</div></div><span class="spacer"></span><span class="pill">${done(s)} / ${s.posters.length}</span></div>
+      ${s.posters.map(p=>{ const k=s.id+"|"+p.id, g=G[k]||{}, ro=!E.open; return `<div class="ev-card ${g.present===false?"abs":g.present===true&&g.score!=null?"ok":""}" id="evc-${esc(p.id)}">
+        <div class="row" style="gap:10px;align-items:flex-start"><span class="ev-board">${esc(p.board||"—")}</span><div style="flex:1;min-width:0"><div class="tiny muted mono">${esc(p.ref||"")}</div><b style="font-size:14.5px">${esc(p.title||"Sans titre")}</b>${p.presenter?`<div class="small muted">${esc(p.presenter)}</div>`:""}</div></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><div class="seg"><button type="button" data-act="evpres" data-k="${esc(k)}" data-v="1" aria-pressed="${g.present===true}"${ro?" disabled":""}>Présent</button><button type="button" data-act="evpres" data-k="${esc(k)}" data-v="0" aria-pressed="${g.present===false}"${ro?" disabled":""}>Absent</button></div>
+          <label class="small" style="display:flex;align-items:center;gap:6px">Note <input class="in mono ev-score" type="number" inputmode="decimal" min="0" max="20" step="0.25" data-evscore="${esc(k)}" value="${g.score!=null?g.score:""}"${g.present!==true||ro?" disabled":""} style="width:84px"> / 20</label>
+          <input class="in" data-evcom="${esc(k)}" placeholder="Commentaire (facultatif)" value="${esc(g.comment||"")}"${ro?" disabled":""} style="flex:1;min-width:160px">
+          <span class="tiny muted" id="evs-${esc(p.id)}">${g.at?"✓ enregistré "+new Date(g.at).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}):""}</span></div></div>`; }).join("")}</div>`).join(""):`<div class="card"><p class="muted" style="margin:0">Aucune session posters ne vous est attribuée pour l'instant.</p></div>`}
+  </div>`;
+}
+async function evSave(k,patch){
+  const E=S.ev, [sid,poid]=k.split("|"), g=Object.assign({present:null,score:null,comment:""},E.grades[k]||{},patch);
+  const st=$("#evs-"+poid); if(st) st.textContent="enregistrement…";
+  try{ const r=await api.evalSave(E.evaluator.id,S.evTok,sid,poid,g); E.grades[k]=r; render(); }
+  catch(e){ if(st) st.textContent="⚠ "+e.message; toast(e.message,6000); }
+}
+async function loadEval(h){ const m=h.match(/^eval\/([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]{6,40})$/); if(!m) return false; S.mode="eval"; S.ev=null; S.evErr=""; S.evTok=m[2];
+  try{ S.ev=await api.evalGet(m[1],m[2]); }catch(e){ S.evErr=e.message; } render(); return true; }
+
+/* Admin : notes et classement */
+function aPeval(){
+  const L=sessionsAll().filter(s=>s.type==="posters"&&s.status!=="annule"), pm=pmap(), R=S.pevR, open=C().posterEvalOpen!==false;
+  if(!R){ api.evalResults().then(x=>{ S.pevR=x; render(); }).catch(e=>toast(e.message)); }
+  if(!S.pevL){ S.pevL={}; api.evalLinks().then(x=>{ S.pevL=x; render(); }).catch(()=>{}); }
+  const rows=[]; L.forEach(s=>(s.posters||[]).forEach(p=>{ const G=(R||[]).filter(g=>g.sid===s.id&&g.poid===p.id), sc=G.filter(g=>g.present===true&&g.score!=null).map(g=>+g.score), abs=G.filter(g=>g.present===false).length, pres=G.filter(g=>g.present===true).length;
+    rows.push({s,p,G,n:sc.length,avg:sc.length?sc.reduce((a,b)=>a+b,0)/sc.length:null,min:sc.length?Math.min(...sc):null,max:sc.length?Math.max(...sc):null,abs,pres,ev:(s.evaluators||[]).length}); }));
+  const f=S.pevF||"", shown=rows.filter(r=>!f||r.s.id===f).sort((a,b)=>(b.avg??-1)-(a.avg??-1)||b.n-a.n);
+  let rk=0, last=null; shown.forEach((r,i)=>{ if(r.avg==null){ r.rank=""; return; } if(r.avg!==last){ rk=i+1; last=r.avg; } r.rank=rk; });
+  const evs={}; L.forEach(s=>(s.evaluators||[]).forEach(pid=>{ (evs[pid]=evs[pid]||[]).push(s); }));
+  const progress=pid=>{ const S_=evs[pid]||[], t=S_.reduce((a,s)=>a+(s.posters||[]).length,0), d=(R||[]).filter(g=>g.pid===pid&&(g.present===false||g.score!=null)&&S_.some(s=>s.id===g.sid)).length; return [d,t]; };
+  const name=id=>P.displayName(pm[id])||id;
+  return `<div class="row" style="flex-wrap:wrap;gap:8px"><div><span class="eyebrow">Jury des posters</span><h1 class="h1">Évaluation des posters</h1></div><span class="spacer"></span>
+     <label class="switch"><input type="checkbox" id="pev-open"${open?" checked":""}> Évaluation ouverte</label><button class="btn ghost sm" data-act="pevreload">Actualiser</button><button class="btn ghost sm" data-act="pevcsv">Exporter le classement (CSV)</button><button class="btn sm" data-act="pevmail">✉ Écrire aux évaluateurs</button></div>
+   <div class="kpis st-kpis"><div class="kpi"><b>${rows.length}</b><span>posters</span></div><div class="kpi"><b>${rows.filter(r=>r.n).length}</b><span>notés</span></div><div class="kpi"><b>${rows.filter(r=>r.abs&&!r.pres).length}</b><span>absents</span></div><div class="kpi"><b>${Object.keys(evs).length}</b><span>évaluateurs</span></div></div>
+   ${!Object.keys(evs).length?`<div class="notice warn">Aucun évaluateur n'est désigné. Ouvrez chaque session posters (Constructeur ou Sessions) et renseignez le champ <b>« Évaluateurs du jury »</b>.</div>`:""}
+   <details class="card" open><summary><b>Évaluateurs et liens personnels</b> <span class="small muted">· chaque lien ne donne accès qu'aux sessions de l'évaluateur</span></summary>
+     <div class="tw" style="margin-top:8px"><table><thead><tr><th>Évaluateur</th><th>Session(s)</th><th>Avancement</th><th>Lien d'évaluation</th></tr></thead><tbody>
+     ${Object.keys(evs).sort((a,b)=>name(a).localeCompare(name(b),"fr")).map(pid=>{ const [d,t]=progress(pid), lk=S.pevL[pid]?evalLink(pid,S.pevL[pid]):""; return `<tr><td><b>${esc(name(pid))}</b><div class="tiny muted">${esc((pm[pid]||{}).email||"sans e-mail")}</div></td><td class="small">${evs[pid].map(s=>esc(P.codeOf(s)||s.title||"")).join(", ")}</td><td class="mono small">${d} / ${t}</td>
+       <td>${lk?`<div class="row" style="gap:6px"><button class="btn subtle sm" data-act="pevcopy" data-v="${esc(lk)}">Copier le lien</button><a class="btn subtle sm" href="${esc(lk)}" target="_blank" rel="noopener">Ouvrir</a></div>`:`<span class="tiny muted">…</span>`}</td></tr>`; }).join("")}</tbody></table></div></details>
+   <div class="card stack"><div class="row" style="gap:8px;flex-wrap:wrap"><h3 style="font-size:16px;margin:0">Classement</h3><span class="tiny muted">moyenne des notes du jury, ordre décroissant ; les absents ne sont pas classés</span><span class="spacer"></span>
+     <select class="sel" id="pev-f" style="width:auto"><option value="">Toutes les sessions</option>${L.map(s=>`<option value="${esc(s.id)}"${f===s.id?" selected":""}>${esc((P.codeOf(s)?P.codeOf(s)+" · ":"")+(s.title||""))}</option>`).join("")}</select></div>
+     ${R?`<div class="tw"><table><thead><tr><th>Rang</th><th>Panneau</th><th>Réf.</th><th>Poster</th><th>Session</th><th>Présence</th><th>Notes</th><th>Moyenne /20</th></tr></thead><tbody>
+       ${shown.map(r=>`<tr${r.rank&&r.rank<=3?' style="background:#fffbea"':r.abs&&!r.pres?' style="opacity:.6"':""}><td class="mono"><b>${r.rank?(r.rank<=3?["🥇","🥈","🥉"][r.rank-1]+" ":"")+r.rank:"—"}</b></td><td class="mono">${esc(r.p.board||"")}</td><td class="mono small">${esc(r.p.ref||"")}</td><td><b class="small">${esc(r.p.title||"")}</b><div class="tiny muted">${esc(name(r.p.presenterId)||"")}</div>${r.G.filter(g=>g.comment).map(g=>`<div class="tiny" style="color:var(--muted)">« ${esc(g.comment)} » — ${esc(name(g.pid))}</div>`).join("")}</td>
+         <td class="small">${esc(P.codeOf(r.s)||"")}</td><td class="small">${r.pres?`<span style="color:#15803d">présent</span>`:""}${r.abs?`${r.pres?" / ":""}<span style="color:#b4141f">absent (${r.abs})</span>`:""}${!r.pres&&!r.abs?`<span class="muted">non renseigné</span>`:""}</td>
+         <td class="small mono">${r.G.filter(g=>g.score!=null).map(g=>`<span title="${esc(name(g.pid))}">${g.score}</span>`).join(" · ")||"—"} <span class="tiny muted">(${r.n}/${r.ev})</span></td><td class="mono"><b>${r.avg!=null?r.avg.toFixed(2):"—"}</b>${r.n>1?`<div class="tiny muted">${r.min}–${r.max}</div>`:""}</td></tr>`).join("")}</tbody></table></div>`:`<p class="muted small">Chargement des notes…</p>`}</div>`;
+}
+function pevCsv(){
+  const L=sessionsAll().filter(s=>s.type==="posters"), pm=pmap(), R=S.pevR||[], out=[["Rang","Moyenne /20","Nb notes","Présence","Session","Panneau","Référence","Titre","Présentateur","Notes détaillées"]];
+  const rows=[]; L.forEach(s=>(s.posters||[]).forEach(p=>{ const G=R.filter(g=>g.sid===s.id&&g.poid===p.id), sc=G.filter(g=>g.present===true&&g.score!=null).map(g=>+g.score); rows.push({s,p,G,avg:sc.length?sc.reduce((a,b)=>a+b,0)/sc.length:null,n:sc.length}); }));
+  rows.sort((a,b)=>(b.avg??-1)-(a.avg??-1)); let rk=0,last=null;
+  rows.forEach((r,i)=>{ if(r.avg!=null&&r.avg!==last){ rk=i+1; last=r.avg; } out.push([r.avg!=null?rk:"",r.avg!=null?r.avg.toFixed(2).replace(".",","):"",r.n,r.G.some(g=>g.present===true)?"présent":r.G.some(g=>g.present===false)?"absent":"",P.codeOf(r.s)||"",r.p.board||"",r.p.ref||"",r.p.title||"",P.displayName(pm[r.p.presenterId])||"",r.G.map(g=>(P.displayName(pm[g.pid])||g.pid)+" : "+(g.present===false?"absent":g.score??"")).join(" | ")]); });
+  const csv="\ufeff"+out.map(x=>x.map(v=>{ v=String(v??""); return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }).join(";")).join("\r\n");
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})); a.download="classement-posters-"+new Date().toISOString().slice(0,10)+".csv"; document.body.appendChild(a); a.click(); a.remove();
+}
+
 function aConfig(){
   const c=C();
   return `<div><span class="eyebrow">Multi-éditions</span><h1 class="h1">Configuration du congrès</h1></div>
@@ -1261,7 +1337,7 @@ function drawEditor(){
         <div class="stack" style="gap:4px"><label class="chk tiny" title="Visible au public"><input type="checkbox" data-l="${i}" data-k="visible"${l.visible!==false?" checked":""}> Public</label><button class="btn subtle sm" data-act="ldel" data-i="${i}" style="color:var(--crit);padding:0">Retirer</button></div></div>`).join("")}
       <div class="row"><button class="btn ghost sm" data-act="ladd">+ Ajouter une conférence</button><span class="spacer"></span><label class="lbl" for="e-disc" style="margin:0">Discussion générale (min)</label><input class="in mono" type="number" id="e-disc" min="0" max="120" value="${s.discussion}" style="width:84px"></div></div>`; }
   if(s.type==="posters"){ const PO=s.posters||[];
-    body=persons("moderators",4,"Modération / jury (facultatif)")+`<div class="stack" style="gap:8px"><div class="row"><b>Posters</b><span class="spacer"></span><span class="small muted mono">${PO.length} poster${PO.length>1?"s":""}</span></div>
+    body=persons("evaluators",8,"Évaluateurs du jury — notent les posters de cette session (lien personnel)")+persons("moderators",4,"Modération (facultatif)")+`<div class="stack" style="gap:8px"><div class="row"><b>Posters</b><span class="spacer"></span><span class="small muted mono">${PO.length} poster${PO.length>1?"s":""}</span></div>
       <div class="impbox"><div class="row" style="gap:8px;flex-wrap:wrap"><b class="small">Importer depuis la plateforme des résumés</b><span class="spacer"></span><button class="btn subtle sm" data-act="abssessions">Sessions posters du comité…</button></div>
         <textarea class="ta mono" id="imp-refs" rows="2" placeholder="Numéro de session (SP01) et/ou références : FAP10-0078, 0147, 134 … (une liste entière peut être collée)" aria-label="Session ou références des résumés à importer"></textarea>
         <div class="row" style="gap:8px"><button class="btn ghost sm" data-act="impabs">Importer ces posters</button><span class="tiny muted">Tapez « SP01 » pour ramener tous les posters de cette session, ou des références pour un import individuel (les deux peuvent être combinés). Titre, présentateur et référence sont remplis ; jusqu'à 150 posters.</span></div></div>
@@ -1557,6 +1633,17 @@ document.addEventListener("click",async e=>{
   if(/^(rgtab|cm[a-z]+)$/.test(a)) return regComm(a,v);
   if(/^bk[a-z]+$/.test(a)) return bkAct(a,v,t);
   if(a==="simnow"){ const tm=$("#sim-time").value||"10:00"; S.simNow={day:$("#sim-day").value,min:P.toMin(tm)}; S.pubDay=S.simNow.day; render(); return; }
+  if(a==="evpres"){ const k=t.dataset.k; evSave(k,{present:v==="1",score:v==="1"?((S.ev.grades[k]||{}).score??null):null}); return; }
+  if(a==="pevreload"){ S.pevR=null; S.pevL=null; render(); return; }
+  if(a==="pevcsv"){ if(!S.pevR) return toast("Notes en cours de chargement…"); pevCsv(); return; }
+  if(a==="pevcopy"){ try{ await navigator.clipboard.writeText(v); toast("Lien copié."); }catch(e){ prompt("Copiez le lien :",v); } return; }
+  if(a==="pevmail"){ S.tab="regs"; S.rgTab="comm"; const m=cmState(), T=CM_TPL.evalPoster; m.tpl="evalPoster"; m.subject=T.subject; m.body=T.body; m.mode="intervenants"; m.role="Évaluateur"; render(); window.scrollTo(0,0); return; }
+  if(a==="bulkshift"){ const mn=parseInt($("#bulk-min").value,10)||0, day=$("#bulk-day").value, ids=[...S.sel]; if(!mn&&!day) return toast("Indiquez un décalage en minutes et/ou un autre jour.");
+    if(!confirm(`Reporter ${ids.length} session(s)${mn?` de ${mn>0?"+":""}${mn} min`:""}${day?` au ${fmtDay(day)}`:""} ?`)) return;
+    let ok=0, ko=[]; for(const id of ids){ const s0=sessionsAll().find(x=>x.id===id); if(!s0) continue; const n=clone(s0), a0=P.toMin(n.start)+mn, b0=P.toMin(n.end)+mn;
+      if(a0<0||b0>24*60-1){ ko.push({id,error:"horaire hors de la journée"}); continue; } n.start=P.fromMin(a0); n.end=P.fromMin(b0); if(day) n.day=day;
+      try{ await api.saveSession(n); ok++; }catch(err){ ko.push({id,error:err.message}); } }
+    S.sel.clear(); await reload(); render(); toast(`${ok} session(s) reportée(s)${ko.length?` · ${ko.length} refusée(s) : ${ko[0].error}`:""}. Vérifiez les conflits éventuels.`,ko.length?9000:6000); return; }
   if(a==="lusave"){ const c=clone(C()); c.lunchInfo={show:$("#lu-show").checked,from:$("#lu-from").value,to:$("#lu-to").value,pauseFrom:$("#lu-pf").value,pauseTo:$("#lu-pt").value}; try{ await api.saveCongress(c); await reload(); render(); toast("Horaires du déjeuner enregistrés. Régénérez le PDF pour les y faire figurer.",6000); }catch(e){ toast(e.message,6000); } return; }
   if(a==="rgdups"){ S.rgD=!S.rgD; render(); return; }
   if(a==="simreal"){ S.simNow=null; render(); return; }
@@ -1959,10 +2046,11 @@ const CM_TPL={
   modDesign:{label:"Modérateurs · désignation",mode:"intervenants",role:"Modérateur",subject:"Désignation comme modérateur – {congres_court}",body:"Bonjour {salutation},\n\nLe comité scientifique a le plaisir de vous désigner comme modérateur/modératrice de la session suivante du {congres} :\n\n{sessions}\n\nVotre rôle :\n• accueillir et présenter les intervenants ;\n• faire respecter strictement le temps de parole de chacun ;\n• animer la discussion avec la salle ;\n• rédiger, à l'issue de la session, une courte synthèse des recommandations.\n\nNous vous remercions de bien vouloir confirmer votre disponibilité en répondant à ce message. Merci de vous présenter dans la salle 15 minutes avant le début de la session.\n\nBien cordialement,"},
   modTemps:{label:"Modérateurs · respect du temps",mode:"intervenants",role:"Modérateur",subject:"Consignes de temps pour votre session – {congres_court}",body:"Bonjour {salutation},\n\nVous modérez :\n\n{sessions}\n\nAfin de tenir le programme, merci de veiller au strict respect du temps :\n• chaque intervenant dispose du temps indiqué ci-dessus, discussion comprise ou non selon le format de la session ;\n• signalez-lui la fin de son temps 2 minutes avant l'échéance, puis interrompez-le poliment à l'heure ;\n• regroupez les questions en fin de session si le temps est serré ;\n• la session doit impérativement se terminer à l'heure prévue, la salle accueillant l'activité suivante.\n\nUn chronomètre sera à votre disposition. Merci pour votre précieuse collaboration.\n\nBien cordialement,"},
   modSynth:{label:"Modérateurs · synthèse des recommandations",mode:"intervenants",role:"Modérateur",subject:"Synthèse des recommandations de votre session – {congres_court}",body:"Bonjour {salutation},\n\nMerci d'avoir modéré :\n\n{sessions}\n\nAfin de préparer les recommandations finales du congrès, nous vous serions reconnaissants de nous transmettre, en réponse à ce message et au plus tard 48 heures après la session, une synthèse comprenant :\n1. les principaux messages des communications (3 à 5 points) ;\n2. les points forts de la discussion ;\n3. trois à cinq recommandations concrètes et applicables ;\n4. les éventuelles perspectives (travaux, groupes de travail, actions).\n\nUne demi-page à une page suffit. Ces synthèses seront intégrées au rapport final du congrès.\n\nAvec nos remerciements,"},
+  evalPoster:{label:"Évaluateurs posters · lien et modalités",mode:"intervenants",role:"Évaluateur",subject:"Jury des posters – votre session et votre lien d'évaluation – {congres_court}",body:"Bonjour {salutation},\n\nNous vous remercions d'avoir accepté de faire partie du jury des posters du {congres}. Vous évaluez la ou les session(s) suivante(s) :\n\n{sessions}\n\nModalités d'évaluation :\n{modalites_evaluation}\n\nVotre lien personnel d'évaluation (à ouvrir sur votre téléphone pendant la session ; ne le transmettez pas) :\n{lien_evaluation}\n\nLe lien affiche uniquement les posters de vos sessions. Vos notes sont enregistrées automatiquement et transmises au comité scientifique pour le classement et la remise des prix.\n\nMerci pour votre précieuse contribution.\n\nBien cordialement,"},
   merci:{label:"Remerciement après le congrès",preset:{pres:"oui"},subject:"Merci pour votre participation au {congres_court}",body:"Bonjour {salutation},\n\nMerci d'avoir participé au {congres}. Votre présence a contribué à la réussite de cette édition.\n\nAu plaisir de vous retrouver lors de nos prochains rendez-vous,"}
 };
-const CM_VARS=[["sessions","Sessions de l'intervenant (détail)"],["role","Rôle (modérateur…)"],["session_titre","Titre de sa session"],["session_date","Date de sa session"],["session_heure","Horaire de sa session"],["session_salle","Salle de sa session"],["salutation","Dr Rania ZENNAKI (ou « Madame, Monsieur »)"],["civilite","Dr / Pr"],["prenom","Prénom"],["nom","NOM"],["numero","N° d'inscription"],["categorie","Catégorie d'inscription"],["profession","Profession"],["etablissement","Établissement"],["tarif","Tarif"],["montant","Montant"],["reste","Reste à payer"],["statut_paiement","réglé / à régler / gratuit"],["formule","Avec / sans déjeuner"],["badge","Lien du badge"],["reference","Réf. du résumé"],["titre_resume","Titre du résumé"],["congres","Nom du congrès"],["congres_court","Nom court"],["dates","Dates"],["lieu","Lieu"],["programme","Lien du programme"],["modalites","Modalités de paiement"]];
-const CM_ROLES=["Modérateur","Orateur","Panéliste","Animateur","Formateur","Intervenant","Orateur (symposium)","Poster"];
+const CM_VARS=[["lien_evaluation","Lien personnel d'évaluation des posters"],["modalites_evaluation","Modalités d'évaluation des posters"],["sessions","Sessions de l'intervenant (détail)"],["role","Rôle (modérateur…)"],["session_titre","Titre de sa session"],["session_date","Date de sa session"],["session_heure","Horaire de sa session"],["session_salle","Salle de sa session"],["salutation","Dr Rania ZENNAKI (ou « Madame, Monsieur »)"],["civilite","Dr / Pr"],["prenom","Prénom"],["nom","NOM"],["numero","N° d'inscription"],["categorie","Catégorie d'inscription"],["profession","Profession"],["etablissement","Établissement"],["tarif","Tarif"],["montant","Montant"],["reste","Reste à payer"],["statut_paiement","réglé / à régler / gratuit"],["formule","Avec / sans déjeuner"],["badge","Lien du badge"],["reference","Réf. du résumé"],["titre_resume","Titre du résumé"],["congres","Nom du congrès"],["congres_court","Nom court"],["dates","Dates"],["lieu","Lieu"],["programme","Lien du programme"],["modalites","Modalités de paiement"]];
+const CM_ROLES=["Évaluateur","Modérateur","Orateur","Panéliste","Animateur","Formateur","Intervenant","Orateur (symposium)","Poster"];
 /* Intervenants du programme (modérateurs, orateurs…) avec leurs sessions */
 function cmSpeakers(role){
   const pm=pmap(), m={};
@@ -1972,6 +2060,7 @@ function cmSpeakers(role){
   return Object.values(m).sort((a,b)=>(a.lastName||"").localeCompare(b.lastName||"","fr"));
 }
 function cmSesLine(s){ const D=P.dur(s), L=s.lectures||[]; let det="";
+  if(s.type==="posters") det=`\n   ${(s.posters||[]).length} poster(s) à évaluer`;
   if(s.type==="lectures"&&L.length){ const ds=[...new Set(L.map(l=>+l.duration||0))]; det=`\n   ${L.length} communication(s) de ${ds.join("/")} min${+s.discussion?" + "+s.discussion+" min de discussion":""}`; }
   const cd=s.code||P.codeOf(s); return `• ${cd?cd+" — ":""}${s.title||P.TYPES[s.type].label}\n   ${fmtDay(s.day,{weekday:"long",day:"numeric",month:"long"})}, ${s.start}–${s.end} (${D} min) · ${s.allRooms?"toutes salles":roomName(s.roomId)}${det}`; }
 function cmState(){ if(!S.cm) S.cm={mode:"groupe",role:"Modérateur",f:{types:[],lunch:"",pay:"",pres:"",src:"",cancel:false},ids:[],free:"",tpl:"libre",subject:CM_TPL.libre.subject,body:CM_TPL.libre.body,test:(()=>{ try{ return localStorage.getItem("fapprog.cmtest")||""; }catch(_){ return ""; } })(),pq:"",run:null,hist:null}; return S.cm; }
@@ -1980,6 +2069,7 @@ function cmVars(r){
   const dates=d.length?fmtDay(d[0].date,{day:"numeric"})+(d.length>1?"–"+fmtDay(d[d.length-1].date,{day:"numeric",month:"long",year:"numeric"}):""):"";
   if(r&&r.kind==="person"){ const it=r.items||[], s0=(it[0]||{}).s, full=[r.title,r.firstName,r.lastName].filter(Boolean).join(" ");
     return { salutation:full||"Madame, Monsieur", civilite:r.title||"", prenom:r.firstName||"", nom:r.lastName||"", etablissement:r.institution||"", role:[...new Set(it.map(i=>i.role.toLowerCase()))].join(", "),
+      lien_evaluation:it.some(i=>i.role==="Évaluateur")&&S.pevL&&S.pevL[r.id]?evalLink(r.id,S.pevL[r.id]):"", modalites_evaluation:EVAL_RULES.map((x,k)=>(k+1)+". "+x.replace(/<[^>]+>/g,"")).join("\n"),
       sessions:it.map(i=>cmSesLine(i.s)+(it.some(j=>j.role!==i.role)?"\n   Rôle : "+i.role.toLowerCase():"")).join("\n\n"), session_titre:s0?(s0.title||""):"", session_date:s0?fmtDay(s0.day,{weekday:"long",day:"numeric",month:"long"}):"", session_heure:s0?s0.start+"–"+s0.end:"", session_salle:s0?(s0.allRooms?"toutes salles":roomName(s0.roomId)):"",
       numero:"", categorie:"", profession:"", tarif:"", montant:"", reste:"", statut_paiement:"", formule:"", badge:"", reference:"", titre_resume:"",
       congres:c.name||"", congres_court:c.short||"", dates, lieu:[c.venue,c.city].filter(Boolean).join(", "), programme:base+"#programme", modalites:R0.payInfo||"" }; }
@@ -1987,7 +2077,7 @@ function cmVars(r){
   return { salutation:full||"Madame, Monsieur", civilite:reg?r.title||"":"", prenom:reg?r.firstName||"":"", nom:reg?r.lastName||"":"", numero:reg?r.id:"", categorie:reg?(P.REG_TYPES[r.regType]||""):"", profession:reg?r.category||"":"", etablissement:reg?r.institution||"":"",
     tarif:reg?r.tarifLabel||"":"", montant:reg?money(r.amount,cur):"", reste:reg?(+r.amount>0&&!r.paid?money(r.amount,cur):"rien (réglé)"):"", statut_paiement:reg?(!(+r.amount>0)?"inscription gratuite":r.paid?"réglé":"à régler ("+money(r.amount,cur)+")"):"",
     formule:reg?(r.lunch?"avec déjeuner (J1 + J2)":"sans déjeuner"):"", badge:reg&&r.token?base+"#badge/"+r.token:"", reference:reg?r.abstractRef||"":"", titre_resume:reg?r.abstractTitle||"":"",
-    congres:c.name||"", congres_court:c.short||"", dates, lieu:[c.venue,c.city].filter(Boolean).join(", "), programme:base+"#programme", modalites:R0.payInfo||"", sessions:"", role:"", session_titre:"", session_date:"", session_heure:"", session_salle:"" };
+    congres:c.name||"", congres_court:c.short||"", dates, lieu:[c.venue,c.city].filter(Boolean).join(", "), programme:base+"#programme", modalites:R0.payInfo||"", lien_evaluation:"", modalites_evaluation:"", sessions:"", role:"", session_titre:"", session_date:"", session_heure:"", session_salle:"" };
 }
 const cmFill=(tpl,r)=>String(tpl||"").replace(/\{([a-z_]+)\}/g,(m,k)=>{ const v=cmVars(r); return k in v?v[k]:m; }).replace(/[ \t]+\n/g,"\n");
 const cmEmailOk=e=>/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e||"").trim());
@@ -2018,7 +2108,7 @@ function aRegComm(){
   const who=m.mode==="groupe"?`<div class="stack" style="gap:8px"><div class="row" style="gap:12px;flex-wrap:wrap">${Object.entries(P.REG_TYPES).map(([k,l])=>chk(k,l)).join("")}<span class="tiny muted">(aucune case = toutes les catégories)</span></div>
       <div class="row" style="gap:8px;flex-wrap:wrap">${sel("lunch",[["","Toutes formules"],["oui","Avec déjeuner"],["non","Sans déjeuner"]])}${sel("pay",[["","Tous paiements"],["du","Reste à payer"],["paye","Payé"],["gratuit","Gratuit"]])}${sel("pres",[["","Présents et absents"],["oui","Présents"],["non","Pas encore arrivés"]])}${sel("src",[["","En ligne et sur place"],["en_ligne","Inscrits en ligne"],["sur_place","Inscrits sur place"]])}
       <label class="cm-chk"><input type="checkbox" data-cmf="cancel"${f.cancel?" checked":""}> inclure les annulées</label></div></div>`
-    :m.mode==="intervenants"?(()=>{ const all=cmSpeakers(m.role||""), noMail=all.filter(x=>!cmEmailOk(x.email)); return `<div class="stack" style="gap:8px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><label class="lbl" for="cm-role" style="margin:0">Rôle dans le programme</label><select class="sel" id="cm-role" style="width:auto"><option value="">Tous les intervenants</option>${CM_ROLES.map(r=>`<option value="${esc(r)}"${m.role===r?" selected":""}>${esc(r==="Modérateur"?"Modérateurs":r==="Orateur"?"Orateurs (sessions)":r)}</option>`).join("")}</select></div>
+    :m.mode==="intervenants"?(()=>{ if(m.role==="Évaluateur"&&!S.pevL){ S.pevL={}; api.evalLinks().then(x=>{ S.pevL=x; if(S.rgTab==="comm") render(); }).catch(()=>{}); } const all=cmSpeakers(m.role||""), noMail=all.filter(x=>!cmEmailOk(x.email)); return `<div class="stack" style="gap:8px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><label class="lbl" for="cm-role" style="margin:0">Rôle dans le programme</label><select class="sel" id="cm-role" style="width:auto"><option value="">Tous les intervenants</option>${CM_ROLES.map(r=>`<option value="${esc(r)}"${m.role===r?" selected":""}>${esc(r==="Modérateur"?"Modérateurs":r==="Orateur"?"Orateurs (sessions)":r==="Évaluateur"?"Évaluateurs posters (jury)":r)}</option>`).join("")}</select></div>
       <span class="tiny muted">Destinataires tirés du programme (sessions actives). La variable {sessions} liste pour chacun ses sessions : titre, jour, horaire, salle, temps de parole.</span>
       ${noMail.length?`<div class="notice warn small">${noMail.length} intervenant(s) sans adresse e-mail valide dans l'annuaire, non contacté(s) : ${esc(noMail.slice(0,10).map(x=>[x.title,x.firstName,x.lastName].filter(Boolean).join(" ")).join(", "))}${noMail.length>10?"…":""}</div>`:""}</div>`; })()
     :m.mode==="individuel"?`<div class="stack" style="gap:8px"><input class="in" id="cm-pq" placeholder="Chercher un participant : nom, n°, e-mail, référence…" value="${esc(m.pq||"")}" autocomplete="off">
@@ -2158,6 +2248,7 @@ async function scanBadge(){
   if(!LIVE) await api._boot();
   const h=(location.hash||"").replace("#","");
   if(h==="admin") S.mode="admin"; if(h==="proposer") S.mode="public"; if(h==="inscription") S.mode="inscription";
+  if(/^eval\//.test(h)) await loadEval(h);
   if(/^badge\/[0-9a-f]{16,40}$/i.test(h)){ S.mode="badge"; api.getBadge(h.slice(6).toLowerCase()).then(b=>{ S.badge=b; render(); }).catch(e=>{ S.badgeErr=e.message; render(); }); }
   await loadPublic();
   if(S.mode==="admin"&&S.token){ try{ S.data=await api.getState(); recompute(); }catch(e){ S.token=null; ss.set("fapprog_auth",null); } }
@@ -2166,6 +2257,7 @@ async function scanBadge(){
 })();
 window.addEventListener("hashchange",()=>{ const h=(location.hash||"").replace("#","");
   if(/^badge\/[0-9a-f]{16,40}$/i.test(h)){ S.mode="badge"; S.badge=null; S.badgeErr=""; render(); api.getBadge(h.slice(6).toLowerCase()).then(b=>{ S.badge=b; render(); }).catch(e=>{ S.badgeErr=e.message; render(); }); window.scrollTo(0,0); }
+  else if(/^eval\//.test(h)) loadEval(h);
   else if(h==="inscription"&&S.mode!=="inscription"){ S.mode="inscription"; S.rfDone=null; render(); } });
 document.addEventListener("input",e=>{ const t=e.target;
   if(t.dataset&&t.dataset.rf){ S.rf[t.dataset.rf]=t.type==="checkbox"?t.checked:t.value; const b=$("#rf-tarif"); if(b) b.innerHTML=rfTarifBox(); }
@@ -2184,7 +2276,11 @@ document.addEventListener("change",e=>{ const t=e.target;
   if(t.dataset&&t.dataset.cmtype){ const f=cmState().f, k=t.dataset.cmtype; f.types=t.checked?[...new Set(f.types.concat(k))]:f.types.filter(x=>x!==k); render(); }
   if(t.dataset&&t.dataset.cmf){ const f=cmState().f; f[t.dataset.cmf]=t.type==="checkbox"?t.checked:t.value; render(); }
   if(t.id==="cm-role"){ cmState().role=t.value; render(); }
-  if(t.id==="cm-tpl"){ const m=cmState(), T=CM_TPL[t.value]; if(T){ const cur=CM_TPL[m.tpl]; if(cur&&(m.subject!==cur.subject||m.body!==cur.body)&&!confirm("Remplacer l'objet et le texte actuels par ce modèle ?")){ t.value=m.tpl; return; } m.tpl=t.value; m.subject=T.subject; m.body=T.body; if(T.mode){ m.mode=T.mode; m.role=T.role||""; } else if(T.preset&&m.mode==="intervenants") m.mode="groupe";
+  if(t.dataset&&t.dataset.evscore){ const k=t.dataset.evscore, v=t.value; if(v!==""&&!(+v>=0&&+v<=20)){ toast("Note entre 0 et 20."); return; } evSave(k,{present:true,score:v===""?null:+v}); }
+  if(t.dataset&&t.dataset.evcom){ evSave(t.dataset.evcom,{comment:t.value}); }
+  if(t.id==="pev-f"){ S.pevF=t.value; render(); }
+  if(t.id==="pev-open"){ (async()=>{ const c=clone(C()); c.posterEvalOpen=t.checked; try{ await api.saveCongress(c); await reload(); render(); toast(t.checked?"Évaluation ouverte : les évaluateurs peuvent saisir leurs notes.":"Évaluation clôturée : les notes sont figées.",5000); }catch(e){ toast(e.message); } })(); }
+  if(t.id==="cm-tpl"){ const m=cmState(), T=CM_TPL[t.value]; if(T){ const cur=CM_TPL[m.tpl]; if(cur&&(m.subject!==cur.subject||m.body!==cur.body)&&!confirm("Remplacer l'objet et le texte actuels par ce modèle ?")){ t.value=m.tpl; return; } m.tpl=t.value; m.subject=T.subject; m.body=T.body; if(T.mode){ m.mode=T.mode; m.role=T.role||""; if(m.role==="Évaluateur"&&!S.pevL){ S.pevL={}; api.evalLinks().then(x=>{ S.pevL=x; render(); }).catch(()=>{}); } } else if(T.preset&&m.mode==="intervenants") m.mode="groupe";
       if(T.preset&&m.mode==="groupe") m.f=Object.assign({types:[],lunch:"",pay:"",pres:"",src:"",cancel:false},T.preset); render(); } }
   if(["rg-p","rg-h","rg-s"].includes(t.id)){ S[{"rg-p":"rgP","rg-h":"rgH","rg-s":"rgS"}[t.id]]=t.value; render(); } });
 document.addEventListener("toggle",e=>{ const d=e.target; if(d&&d.dataset&&d.dataset.bksec){ (S.bkOpen=S.bkOpen||{})[d.dataset.bksec]=d.open; } },true);

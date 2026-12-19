@@ -19,7 +19,7 @@ const { Redis } = require('@upstash/redis');
 const PROG = require('../lib/programme.js');
 
 const NS = process.env.DB_PREFIX || 'prog10';
-const K = { pdfMeta: `${NS}:pdf:meta`, pdfData: `${NS}:pdf:data`, congress: `${NS}:congress`, sessions: `${NS}:sessions`, persons: `${NS}:persons`, proposals: `${NS}:proposals`, regs: `${NS}:registrations`, mails: `${NS}:mails`, imgs: `${NS}:imgs`, audit: `${NS}:audit`, seq: `${NS}:seq:` };
+const K = { pdfMeta: `${NS}:pdf:meta`, pdfData: `${NS}:pdf:data`, congress: `${NS}:congress`, sessions: `${NS}:sessions`, persons: `${NS}:persons`, proposals: `${NS}:proposals`, regs: `${NS}:registrations`, mails: `${NS}:mails`, peval: `${NS}:peval`, imgs: `${NS}:imgs`, audit: `${NS}:audit`, seq: `${NS}:seq:` };
 class UserError extends Error {}
 const fail = m => { throw new UserError(m); };
 
@@ -141,6 +141,13 @@ async function regMailLog(a, e) {
 }
 async function regMailHistory() { const L = await db().lrange(K.mails, 0, 99); return (L || []).map(x => { try { return typeof x === 'string' ? JSON.parse(x) : x; } catch (e) { return null; } }).filter(Boolean); }
 
+/* ---- Évaluation des posters : lien personnel signé pour chaque évaluateur ---- */
+const evalToken = pid => sign('peval:' + pid).slice(0, 22);
+function evalCheck(pid, t) { pid = String(pid || ''); t = String(t || ''); const a = Buffer.from(evalToken(pid)), b = Buffer.from(t);
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(pid) || a.length !== b.length || !crypto.timingSafeEqual(a, b)) fail('Lien d\'évaluation invalide. Utilisez le lien reçu par e-mail.'); return pid; }
+async function evalData(pid) { const [C, S, P] = await Promise.all([store.getCongress(), store.sessions(), store.persons()]); return { C: PROG.fixVenue(C || PROG.defaultCongress()), S: S || [], P: P || [] }; }
+async function evalGrades() { const raw = await db().hgetall(K.peval) || {}; const o = hObj(raw), out = []; Object.keys(o).forEach(k => { const [sid, poid, pid] = k.split('|'); let v = o[k]; try { v = typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return; } out.push(Object.assign({ sid, poid, pid }, v)); }); return out; }
+
 /* ---- Images du livret PDF (logos des ministères et des sponsors, photo du président) ---- */
 const IMG_MAX = 450000;
 async function imgPut(a, id, data) {
@@ -212,6 +219,14 @@ const PUBLIC = {
     const out = await svc.register(input, input && input.abstractRef ? absRegFn : null);
     out.mailSent = await mailBadge(ctx, out.reg, out.badge); return { badge: out.badge, mailSent: out.mailSent };
   },
+  evalGet: async (ctx, pid, t) => { await rateLimit(ctx.ip, 'evg', 300, 600); evalCheck(pid, t); const { C, S, P } = await evalData(); const v = PROG.evalView(C, S, P, pid);
+    const mine = (await evalGrades()).filter(g => g.pid === pid), g = {}; mine.forEach(x => g[x.sid + '|' + x.poid] = { present: x.present, score: x.score, comment: x.comment || '', at: x.at }); v.grades = g; return v; },
+  evalSave: async (ctx, pid, t, sid, poid, grade) => { await rateLimit(ctx.ip, 'evs', 1500, 600); evalCheck(pid, t); const { C, S, P } = await evalData();
+    if (C.posterEvalOpen === false) fail('L\'évaluation des posters est clôturée.');
+    const ses = S.find(x => x.id === sid && x.type === 'posters' && (x.evaluators || []).includes(pid)); if (!ses) fail('Vous n\'êtes pas évaluateur de cette session.');
+    if (!(ses.posters || []).some(p => p.id === poid)) fail('Poster introuvable dans cette session.');
+    const g = Object.assign(PROG.cleanGrade(grade), { at: new Date().toISOString() }); void P;
+    await db().hset(K.peval, { [sid + '|' + poid + '|' + pid]: JSON.stringify(g) }); return g; },
   getBadge: async (ctx, token) => { await rateLimit(ctx.ip, 'badge', 120, 600); return svc.getBadge(token); },
   login: async (ctx, pw, name) => {
     const real = process.env.ADMIN_PASSWORD;
@@ -250,6 +265,9 @@ const ADMIN = {
   setRegStatus: (a, id, st) => svc.setRegStatus(a, id, st),
   deleteReg: (a, id) => svc.deleteReg(a, id),
   resendBadge: async (a, id, ctx) => { const r = await store.getReg(id); if (!r) fail('Inscription introuvable.'); const C = (await store.getCongress()) || PROG.defaultCongress(); const ok = await mailBadge(ctx, r, PROG.badgeView(r, C)); if (!ok) fail('Envoi impossible : vérifiez la liaison avec la plateforme des résumés (ABSTRACTS_URL, ABSTRACTS_LINK_KEY) et la configuration e-mail de celle-ci.'); return true; },
+  evalResults: () => evalGrades(),
+  evalLinks: async () => { const S = await store.sessions() || [], o = {}; S.filter(s => s.type === 'posters').forEach(s => (s.evaluators || []).forEach(pid => o[pid] = evalToken(pid))); return o; },
+  evalReset: async (a, sid, poid, pid) => { await db().hdel(K.peval, [sid, poid, pid].join('|')); return true; },
   imgPut: (a, id, d) => imgPut(a, id, d),
   imgGet: (a, l) => imgGet(a, l),
   imgDel: (a, id) => imgDel(a, id),
