@@ -150,13 +150,20 @@ button,input,select,textarea{font:inherit;color:inherit}
 .ev.dim{opacity:.45}
 .ev.drag{opacity:.85;z-index:9;box-shadow:0 10px 24px rgba(10,74,120,.25);pointer-events:none}
 .ev.past{opacity:.55}
-.ev.now{outline:2px solid var(--teal);outline-offset:1px}
+.ev.now{outline:2.5px solid #e11d2a;outline-offset:1px}
 .k-posters{--accent:var(--c-posters);--tint:var(--t-posters)} .k-lectures{--accent:var(--c-lectures);--tint:var(--t-lectures)} .k-panel{--accent:var(--c-panel);--tint:var(--t-panel)} .k-workshop{--accent:var(--c-workshop);--tint:var(--t-workshop)}
 .k-symposium{--accent:var(--c-symposium);--tint:var(--t-symposium)} .k-break{--accent:var(--c-break);--tint:var(--t-break)} .k-ceremony{--accent:var(--c-ceremony);--tint:var(--t-ceremony)}
 .workshop-pat{background-image:radial-gradient(rgba(0,137,138,.18) 1px,transparent 1.2px);background-size:8px 8px}
 .band{position:absolute;z-index:3;border-radius:7px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--t-break);color:var(--muted);font-size:12.5px;font-weight:500;cursor:pointer;border:1px dashed var(--c-break)}
-.nowline{position:absolute;left:58px;right:0;height:0;border-top:2px solid var(--teal);z-index:7;pointer-events:none}
-.nowline::before{content:attr(data-t);position:absolute;left:-56px;top:-10px;background:var(--teal);color:#fff;font-family:var(--f-mono);font-size:11px;padding:1px 5px;border-radius:4px}
+.nowline{position:absolute;left:58px;right:0;height:0;border-top:2.5px solid #e11d2a;z-index:7;pointer-events:none;box-shadow:0 0 6px rgba(225,29,42,.45)}
+.nowline::before{content:attr(data-t);position:absolute;left:-58px;top:-10px;background:#e11d2a;color:#fff;font-family:var(--f-mono);font-size:11px;font-weight:700;padding:1px 5px;border-radius:4px}
+.nowline::after{content:"";position:absolute;left:-5px;top:-6px;width:9px;height:9px;border-radius:50%;background:#e11d2a;animation:nowpulse 1.6s ease-in-out infinite}
+@keyframes nowpulse{50%{transform:scale(1.6);opacity:.4}}
+.livestrip{border:1.5px solid #f3c1c4;background:#fff6f6;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.livestrip .lh{display:flex;gap:8px;align-items:center;font-weight:700;color:#b4141f}.livestrip .dot{width:9px;height:9px;border-radius:50%;background:#e11d2a;animation:nowpulse 1.6s ease-in-out infinite}
+.livestrip .li{display:flex;gap:8px;flex-wrap:wrap}.livestrip button{border:1px solid var(--line);background:#fff;border-radius:9px;padding:5px 9px;font-size:13px;cursor:pointer;text-align:left}
+.livestrip button b{color:var(--ink)} .livestrip .lab{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);align-self:center;min-width:72px}
+.provi{border-radius:10px;padding:9px 12px;font-size:13.5px;display:flex;gap:8px;align-items:center}.provi.p{background:#fff7e6;border:1px solid #f5d28b;color:#7a4b00}.provi.d{background:#e9f8ef;border:1px solid #a7dfbd;color:#13643a}
 .ghostslot{position:absolute;left:4px;right:4px;border:1.5px dashed var(--royal);border-radius:7px;z-index:4;pointer-events:none;background:rgba(40,85,166,.06)}
 
 /* issues */
@@ -237,7 +244,7 @@ tr.clk{cursor:pointer} tr.clk:hover td{background:var(--grid)}
 .pitem:hover{border-color:var(--accent)}
 .pitem .tm{font-family:var(--f-mono);font-size:13px}
 .pitem h3{font-family:var(--f-display);font-size:17px;font-weight:600;margin:2px 0 4px;line-height:1.25}
-.pitem.past{opacity:.55} .pitem.now{outline:2px solid var(--teal)}
+.pitem.past{opacity:.55} .pitem.now{outline:2.5px solid #e11d2a}
 .livepill{display:inline-flex;align-items:center;gap:6px;background:var(--teal);color:#fff;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:600}
 .livepill::before{content:"";width:7px;height:7px;border-radius:50%;background:#fff;animation:pulse 1.6s infinite}
 @keyframes pulse{50%{opacity:.25}}
@@ -455,26 +462,45 @@ function after(){ if(S.mode==="admin"&&S.tab==="builder"&&S.data) bindGrid(); if
 /* ======================= Programme public ======================= */
 const PVIEWS=[["grille","Par jour"],["salle","Par salle"],["chrono","Chronologique"],["intervenants","Intervenants"],["themes","Par thème"]];
 function pubSessions(){ return (S.pub?.sessions||[]).slice().sort((a,b)=>a.day.localeCompare(b.day)||P.toMin(a.start)-P.toMin(b.start)||(a.roomId||"").localeCompare(b.roomId||"")); }
+const spNames=sp=>sp?(sp.speakers&&sp.speakers.length?sp.speakers:[sp.speaker]).filter(Boolean).map(x=>x.name).join(", "):"";
 function personsOfSnap(s){ const out=[]; const add=(p,role)=>p&&p.id&&out.push({p,role});
   (s.moderators||[]).forEach(p=>add(p,"Modérateur")); (s.lectures||[]).forEach(l=>add(l.speaker,"Orateur")); (s.posters||[]).forEach(l=>add(l.presenter,"Poster")); (s.panelists||[]).forEach(p=>add(p,"Panéliste"));
-  (s.facilitators||[]).forEach(p=>add(p,"Animateur")); (s.instructors||[]).forEach(p=>add(p,"Formateur")); (s.speakers||[]).forEach(p=>add(p,"Intervenant")); if(s.sponsor) add(s.sponsor.speaker,"Orateur (symposium)"); return out; }
+  (s.facilitators||[]).forEach(p=>add(p,"Animateur")); (s.instructors||[]).forEach(p=>add(p,"Formateur")); (s.speakers||[]).forEach(p=>add(p,"Intervenant")); if(s.sponsor) (s.sponsor.speakers&&s.sponsor.speakers.length?s.sponsor.speakers:[s.sponsor.speaker]).forEach(p=>add(p,"Orateur (symposium)")); return out; }
 function matchQ(s,q){ if(!q) return true; q=q.toLowerCase(); const hay=[s.title,s.subtitle,s.theme,s.description,roomName(s.roomId),s.sponsor&&s.sponsor.company,(s.lectures||[]).map(l=>l.title).join(" "),(s.posters||[]).map(l=>l.ref+" "+l.title).join(" "),personsOfSnap(s).map(x=>x.p.name+" "+x.p.institution+" "+(x.p.specialties||"")+" "+x.role).join(" ")].join(" ").toLowerCase(); return hay.includes(q); }
-function liveState(s){ const n=P.nowIn(C().timezone); if(s.day!==n.day) return s.day<n.day?"past":""; if(P.toMin(s.end)<=n.min) return "past"; if(P.toMin(s.start)<=n.min) return "now"; return ""; }
-function isCongressNow(){ const n=P.nowIn(C().timezone); return C().days.some(d=>d.date===n.day); }
+/* Heure de référence : heure réelle d'Alger, ou heure simulée dans l'aperçu admin (pour vérifier le suivi en temps réel) */
+function NOW(){ return S.mode==="admin"&&S.simNow?S.simNow:P.nowIn(C().timezone); }
+/* Programme provisoire jusqu'à la veille du congrès, définitif à partir de la veille */
+function eveOf(c){ const d0=(c.days||[])[0]; if(!d0) return ""; const d=new Date(d0.date+"T12:00:00"); d.setDate(d.getDate()-1); return d.toISOString().slice(0,10); }
+function isDefinitive(c,day){ const e=eveOf(c); return !!e&&(day||NOW().day)>=e; }
+function liveStripHtml(){
+  const c=(S.pub&&S.pub.congress)||C(), n=NOW(); if(!c.days.some(d=>d.date===n.day)) return "";
+  const L=pubSessions().filter(s=>s.day===n.day&&s.type!=="break"), cur=L.filter(s=>P.toMin(s.start)<=n.min&&P.toMin(s.end)>n.min);
+  const nx=L.filter(s=>P.toMin(s.start)>n.min).sort((a,b)=>P.toMin(a.start)-P.toMin(b.start)), t=nx.length?nx[0].start:null, next=nx.filter(s=>s.start===t);
+  const brk=pubSessions().find(s=>s.day===n.day&&s.type==="break"&&P.toMin(s.start)<=n.min&&P.toMin(s.end)>n.min);
+  const it=s=>`<button data-act="psession" data-v="${esc(s.id)}">${s.code?`<span class="code">${esc(s.code)}</span> `:""}<b>${esc(s.title||P.TYPES[s.type].label)}</b> <span class="small muted">· ${esc(s.allRooms?"Toutes salles":roomName(s.roomId))} · ${esc(s.start)}–${esc(s.end)}</span></button>`;
+  if(!cur.length&&!next.length&&!brk) return `<div class="livestrip" id="livestrip"><div class="lh"><span class="dot"></span> En direct · ${esc(P.fromMin(n.min))} — les activités de la journée sont terminées.</div></div>`;
+  return `<div class="livestrip" id="livestrip"><div class="lh"><span class="dot"></span> En direct · ${esc(P.fromMin(n.min))}${S.mode==="admin"&&S.simNow?` <span class="tiny muted">(heure simulée)</span>`:""}</div>
+    ${cur.length||brk?`<div class="li"><span class="lab">En cours</span>${brk?`<button disabled><b>${esc(brk.title||"Pause")}</b> <span class="small muted">· jusqu'à ${esc(brk.end)}</span></button>`:""}${cur.map(it).join("")}</div>`:""}
+    ${next.length?`<div class="li"><span class="lab">À suivre</span>${next.map(it).join("")}</div>`:""}</div>`;
+}
+function liveState(s){ const n=NOW(); if(s.day!==n.day) return s.day<n.day?"past":""; if(P.toMin(s.end)<=n.min) return "past"; if(P.toMin(s.start)<=n.min) return "now"; return ""; }
+function isCongressNow(){ const n=NOW(); return C().days.some(d=>d.date===n.day); }
 function viewPublic(){
   if(!S.pub) return `<div class="wrap"><div class="card empty">Chargement du programme…</div></div>`;
   const c=S.pub.congress, d0=c.days[0], dN=c.days[c.days.length-1];
-  if(!S.pubDay||!c.days.some(d=>d.date===S.pubDay)) S.pubDay=(c.days.find(d=>d.date===P.nowIn(c.timezone).day)||d0).date;
+  if(!S.pubDay||!c.days.some(d=>d.date===S.pubDay)) S.pubDay=(c.days.find(d=>d.date===NOW().day)||d0).date;
   const range=d0?(fmtDay(d0.date,{day:"numeric"})+(dN!==d0?"–"+fmtDay(dN.date,{day:"numeric",month:"long",year:"numeric"}):fmtDay(d0.date,{month:"long",year:"numeric"}))):"";
   return `<div class="wrap stack">${installBanner()}
-    <section class="hero"><img class="logo" src="assets/logo-fap-blanc.png" alt="Fédération Algérienne de Pharmacie"><div class="txt"><span class="eyebrow">Programme scientifique officiel</span><h1>${esc(c.name)}</h1>
+    <section class="hero"><img class="logo" src="assets/logo-fap-blanc.png" alt="Fédération Algérienne de Pharmacie"><div class="txt"><span class="eyebrow">Programme scientifique ${isDefinitive(c)?"définitif":"provisoire"}</span><h1>${esc(c.name)}</h1>
       <div class="meta"><span>${esc(range)}</span><span>${esc([c.venue,c.city].filter(Boolean).join(", "))}</span><span>${c.rooms.length} salles en parallèle</span>${isCongressNow()?`<span class="livepill">En direct</span>`:""}</div></div></section>
     <div class="row"><nav class="views" aria-label="Vues du programme" style="flex:1">${PVIEWS.map(([k,l])=>`<button data-act="pview" data-v="${k}" aria-current="${S.pubView===k}">${l}</button>`).join("")}</nav>
       <input class="in" id="pq" type="search" placeholder="Rechercher un intervenant, un titre, une salle…" value="${esc(S.q)}" style="max-width:340px">
       ${c.pdfPublic&&c.pdf&&!S.pvMode?`<a class="btn ghost" href="${esc(pdfUrl(false))}" target="_blank" rel="noopener" data-act="pdfopen" title="Programme complet en PDF (${esc(fmtAt(c.pdf.at))})">Programme PDF ⤓</a>`:""}</div>
+    ${isDefinitive(c)?`<div class="provi d">✓ <span><b>Programme définitif.</b></span></div>`:`<div class="provi p">⏳ <span><b>Programme provisoire</b> — il peut encore évoluer et deviendra définitif la veille du congrès, le ${esc(fmtDay(eveOf(c),{weekday:"long",day:"numeric",month:"long",year:"numeric"}))}.</span></div>`}
+    ${S.pubView==="grille"||S.pubView==="chrono"?liveStripHtml():""}
     ${legend()}
     ${!S.pub.sessions.length?`<div class="card empty">Le programme scientifique sera publié prochainement.</div>`:({grille:pubGrid,salle:pubRoom,chrono:pubChrono,intervenants:pubDir,themes:pubThemes})[S.pubView]()}
-    <p class="tiny muted">Heures de ${esc(c.city)} (${esc(c.timezone)}). Programme susceptible d'évoluer. Dernière mise à jour : ${esc(fmtAt(S.pub.generatedAt))}.</p></div>`;
+    <p class="tiny muted">Heures de ${esc(c.city)} (${esc(c.timezone)}). ${isDefinitive(c)?"Programme définitif.":"Programme provisoire, susceptible d'évoluer jusqu'à la veille du congrès."} Dernière mise à jour : ${esc(fmtAt(S.pub.generatedAt))}.</p></div>`;
 }
 const legend=()=>`<div class="legend">${["lectures","posters","panel","workshop","symposium","ceremony","break"].map(k=>`<span><i style="background:var(--c-${k})"></i>${esc(P.TYPES[k].label)}</span>`).join("")}</div>`;
 function dayTabs(days,cur,act){ return `<div class="daytabs">${days.map(d=>`<button data-act="${act}" data-v="${d.date}" aria-pressed="${d.date===cur}"><b>${esc(d.label||"")}</b><span>${esc(fmtDay(d.date))}</span></button>`).join("")}</div>`; }
@@ -519,6 +545,9 @@ function aApercu(){
       <span class="small muted">${c.pdfPublic?"Le bouton « Programme PDF ⤓ » est affiché sur le programme public.":"Masqué : le public ne voit pas le PDF."}${m.source==="tout"&&c.pdfPublic?` <b style="color:var(--warn)">Attention : ce PDF contient des sessions non publiées.</b>`:""}</span>`
       :`<p class="small muted" style="margin:0">Aucun PDF généré pour l'instant.</p>`}
      <div id="pdf-progress">${pdfStatusHtml()}</div></div>
+   <div class="card stack" style="gap:8px"><h3 style="font-size:16px">Suivi en temps réel</h3><p class="small muted" style="margin:0">Pendant le congrès, le programme public affiche une <b style="color:#e11d2a">ligne rouge horizontale</b> à l'heure actuelle et un bandeau « En direct » (en cours / à suivre), mis à jour toutes les 30 secondes. Simulez une heure pour le vérifier dans l'aperçu ci-dessous.</p>
+     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><div><label class="lbl" for="sim-day">Jour</label><select class="sel" id="sim-day">${c.days.map(d=>`<option value="${d.date}"${S.simNow&&S.simNow.day===d.date?" selected":""}>${esc(d.label||"")} · ${esc(fmtDay(d.date))}</option>`).join("")}</select></div><div><label class="lbl" for="sim-time">Heure</label><input class="in" type="time" id="sim-time" value="${S.simNow?P.fromMin(S.simNow.min):"10:00"}" style="width:120px"></div>
+       <button class="btn ghost sm" data-act="simnow">Simuler cette heure</button>${S.simNow?`<button class="btn subtle sm" data-act="simreal">Revenir à l'heure réelle</button><span class="pill" style="background:#fff0f0;color:#b4141f">Heure simulée : ${esc(fmtDay(S.simNow.day))} ${esc(P.fromMin(S.simNow.min))}</span>`:""}</div></div>
    <div class="card stack" style="gap:6px"><h3 style="font-size:16px">Aperçu public de tout le programme</h3><p class="small muted" style="margin:0">${S.pvAll?"Toutes les sessions actives et visibles, publiées ou non : les sessions non encore publiées sont incluses pour contrôle.":"Exactement ce que voit le public aujourd'hui."} Les filtres et vues fonctionnent comme sur le site public.</p></div>`;
   const save=S.pub; S.pub=S.pvPub; S.pvMode=true; let body=""; try{ body=viewPublic(); } finally{ S.pub=save; S.pvMode=false; }
   return card+`<div class="pvframe">${body}</div>`;
@@ -593,10 +622,12 @@ function buildPdfDoc(pub,logos,bk,imgs){
     const rows=[]; for(let i=0;i+1<cuts.length;i++) rows.push([cuts[i],cuts[i+1]]);
     const X0=36, W=841.89-72, TCW=36, GAP=1.6, cw=(W-TCW)/R.length, Y0=54, BANDH=30, HY=Y0+BANDH+6, HH=18, GY=HY+HH+GAP, LEGY=530, budget=LEGY-8-GY-rows.length*GAP;
     const span=s=>{ const a=P.toMin(s.start), i0=rows.findIndex(([x])=>x===a); return {i0,rs:Math.max(1,rows.filter(([x,y])=>x>=a&&y<=P.toMin(s.end)).length)}; };
-    const titleOf=(s,cs,rs)=>{ const t=String(s.title||tyL(s)), mx=cs>1?220:(rs>1?120:80); return t.length>mx?t.slice(0,mx-2).replace(/\s+\S*$/,"")+"…":t; };
-    const est=(s,fz,cs,rs)=>{ const w=Math.max(8,Math.floor((cw*cs-GAP-8)/(3.5*fz))), lines=Math.min(cs>1?2:4,Math.ceil(titleOf(s,cs,rs).length/w)); return 5.8*fz*1.2+lines*6.8*fz*1.17+(s.type==="posters"&&(s.posters||[]).length?5.8*fz*1.2:0)+5; };
+    /* intitulé complet, jamais tronqué : c'est la taille du texte qui s'adapte */
+    const titleOf=s=>String(s.title||tyL(s));
+    const wrapLines=(t,w)=>{ let n=1, cur=0; String(t).split(/\s+/).forEach(x=>{ const l=x.length; if(cur&&cur+1+l>w){ n++; cur=l; } else cur+=(cur?1:0)+l; if(cur>w){ n+=Math.floor((cur-1)/w); cur=cur%w||w; } }); return n; };
+    const est=(s,fz,cs,rs)=>{ const w=Math.max(6,Math.floor((cw*cs-GAP-8)/(3.55*fz))), lines=wrapLines(titleOf(s),w); return 5.8*fz*1.2+lines*6.8*fz*1.17+(s.type==="posters"&&(s.posters||[]).length?5.8*fz*1.2:0)+5; };
     const needAt=fz=>{ const need=rows.map(()=>8*fz+3); L.forEach(s=>{ const {i0,rs}=span(s); if(i0<0) return; const h=est(s,fz,s.allRooms?R.length:1,rs)+(rs-1)*0; for(let k=0;k<rs;k++) need[i0+k]=Math.max(need[i0+k],(h-(rs-1)*GAP)/rs); }); return need; };
-    let fz=1, need=needAt(1); while(fz>.5&&need.reduce((a,b)=>a+b,0)>budget){ fz=+(fz-.02).toFixed(2); need=needAt(fz); }
+    let fz=1, need=needAt(1); while(fz>.4&&need.reduce((a,b)=>a+b,0)>budget){ fz=+(fz-.02).toFixed(2); need=needAt(fz); }
     const dur=rows.map(([x,y])=>y-x); let lo=0, hi=8; for(let it=0;it<40;it++){ const k=(lo+hi)/2, t=rows.reduce((u,_,i)=>u+Math.max(need[i],dur[i]*k),0); if(t>budget) hi=k; else lo=k; }
     const rh=rows.map((_,i)=>Math.max(need[i],dur[i]*lo)), ry=[]; rh.reduce((y,h,i)=>{ ry[i]=y; return y+h+GAP; },GY);
     const box=(x,y,w,h,fill,content,alignV)=>({absolutePosition:{x,y},table:{widths:[w],heights:[h],body:[[Object.assign({fillColor:fill},content)]]},layout:{hLineWidth:()=>0,vLineWidth:()=>0,paddingLeft:()=>0,paddingRight:()=>0,paddingTop:()=>0,paddingBottom:()=>0}});
@@ -608,7 +639,7 @@ function buildPdfDoc(pub,logos,bk,imgs){
     rows.forEach(([a],i)=>out.push(box(X0,ry[i],TCW-3,rh[i],null,{text:P.fromMin(a),bold:true,fontSize:7.2*Math.max(fz,.8),color:NAVY,alignment:"center",margin:[0,Math.max(0,(rh[i]-8.5)/2),0,0]})));
     L.forEach(s=>{ const {i0,rs}=span(s); if(i0<0) return; const cs=s.allRooms?R.length:1, j=s.allRooms?0:R.findIndex(r=>r.id===s.roomId); if(j<0) return;
       const h=ry[i0+rs-1]+rh[i0+rs-1]-ry[i0], e=est(s,fz,cs,rs), n=(s.posters||[]).length;
-      out.push(box(X0+TCW+j*cw,ry[i0],cw*cs-GAP,h,TT[s.type]||SOFT,{stack:[{text:[s.code?{text:s.code+"  ",bold:true,color:TC[s.type]||FAP}:"",{text:s.start+"–"+s.end,color:MUTED}],fontSize:5.8*fz,lineHeight:1.2},{text:titleOf(s,cs,rs),bold:true,fontSize:6.8*fz,lineHeight:1.17,color:INK},s.type==="posters"&&n?{text:n+" posters",fontSize:5.8*fz,lineHeight:1.2,color:TC.posters}:""],alignment:"center",margin:[4,Math.max(1,(h-e)/2+2),4,0]})); });
+      out.push(box(X0+TCW+j*cw,ry[i0],cw*cs-GAP,h,TT[s.type]||SOFT,{stack:[{text:[s.code?{text:s.code+"  ",bold:true,color:TC[s.type]||FAP}:"",{text:s.start+"–"+s.end,color:MUTED}],fontSize:5.8*fz,lineHeight:1.2},{text:titleOf(s),bold:true,fontSize:6.8*fz,lineHeight:1.17,color:INK},s.type==="posters"&&n?{text:n+" posters",fontSize:5.8*fz,lineHeight:1.2,color:TC.posters}:""],alignment:"center",margin:[4,Math.max(1,(h-e)/2+2),4,0]})); });
     out.push({absolutePosition:{x:X0,y:LEGY},columns:types.map(k=>({width:"auto",text:[{text:"    ",background:TT[k]},{text:"  "+((P.TYPES[k]||{}).label||k),color:MUTED}],fontSize:7.5,margin:[0,0,12,0]}))});
     return out; }).flat();
   /* --- Blocs de session détaillés --- */
@@ -618,7 +649,7 @@ function buildPdfDoc(pub,logos,bk,imgs){
       {text:s.title||"",bold:true,fontSize:11.5,color:INK,margin:[0,4,0,0]}];
     if(s.subtitle) st.push({text:s.subtitle,fontSize:9,color:MUTED}); if(s.theme) st.push({text:s.theme,fontSize:8,color:FAP,margin:[0,1,0,0]});
     [grp(s.type==="posters"?"Modération / jury":"Modération",s.moderators),grp("Panélistes",s.panelists),grp("Animation",(s.facilitators||[]).concat(s.instructors||[])),(s.lectures&&s.lectures.length)?null:grp("Intervenants",s.speakers)].forEach(x=>x&&st.push(x));
-    if(s.sponsor) st.push({margin:[0,3,0,0],fontSize:9,text:[{text:"SPONSOR  ",fontSize:7,bold:true,color:MUTED},{text:s.sponsor.company,bold:true},s.sponsor.presentationTitle?" — "+s.sponsor.presentationTitle:"",s.sponsor.speaker?"  ·  "+s.sponsor.speaker.name:""]});
+    if(s.sponsor) st.push({margin:[0,3,0,0],fontSize:9,text:[{text:"SPONSOR  ",fontSize:7,bold:true,color:MUTED},{text:s.sponsor.company,bold:true},s.sponsor.presentationTitle?" — "+s.sponsor.presentationTitle:"",spNames(s.sponsor)?"  ·  "+spNames(s.sponsor):""]});
     if(s.lectures&&s.lectures.length) st.push({margin:[0,5,0,0],table:{widths:[34,"*"],body:s.lectures.map(l=>[{text:l.start||"",fontSize:8.5,bold:true,color:MUTED},{stack:[{text:l.title||"",fontSize:9,bold:true,color:INK},l.speaker?{text:who(l.speaker),fontSize:8.5}:""]}])},layout:{hLineWidth:(i)=>i===0?0:.5,vLineWidth:()=>0,hLineColor:()=>LINE,paddingTop:()=>3,paddingBottom:()=>3,paddingLeft:()=>0}});
     if(s.posters&&s.posters.length) st.push({margin:[0,5,0,0],table:{headerRows:1,widths:[40,52,"*"],body:[[{text:"PANNEAU",fontSize:7,bold:true,color:MUTED},{text:"RÉF.",fontSize:7,bold:true,color:MUTED},{text:"POSTER · PRÉSENTATEUR",fontSize:7,bold:true,color:MUTED}],...s.posters.map(l=>[{text:l.board||"",fontSize:8,bold:true,color:col},{text:l.ref||"",fontSize:7.5,color:MUTED},{stack:[{text:l.title||"",fontSize:8.5,bold:true,color:INK},l.presenter?{text:who(l.presenter),fontSize:8}:""]}])]},layout:{hLineWidth:(i)=>i===0?0:.4,vLineWidth:()=>0,hLineColor:()=>LINE,paddingTop:()=>2,paddingBottom:()=>2,paddingLeft:()=>0}});
     const long=(s.posters||[]).length>10;
@@ -646,12 +677,12 @@ function buildPdfDoc(pub,logos,bk,imgs){
   const patBlock=hasPat?[{absolutePosition:{x:36,y:24},stack:[{text:(BK.patronageLabel||"Sous le haut patronage de").toUpperCase(),alignment:"center",fontSize:9,bold:true,color:GOLD,characterSpacing:2,margin:[0,0,0,10]},
       {columns:[{width:"*",text:""},...PAT.map(x=>({width:Math.min(200,Math.floor(500/PAT.length)),stack:[IM[x.img]?{image:IM[x.img],fit:[105,78],alignment:"center"}:{text:"",margin:[0,0,0,0]},{text:x.name,alignment:"center",fontSize:9,bold:true,color:NAVY,lineHeight:1.1,margin:[4,6,4,0]}]})),{width:"*",text:""}],columnGap:8}],width:523}]:[];
   const cover=[...patBlock,{stack:[logos.white?{image:logos.white,width:hasPat?120:150,margin:[0,0,0,hasPat?20:34]}:{text:"FAP",fontSize:40,bold:true,color:"white"},
-      {text:"PROGRAMME SCIENTIFIQUE OFFICIEL",color:GOLD,bold:true,fontSize:11,characterSpacing:2},
+      {text:"PROGRAMME SCIENTIFIQUE "+(isDefinitive(c,String(pub.generatedAt||"").slice(0,10))?"DÉFINITIF":"PROVISOIRE"),color:GOLD,bold:true,fontSize:11,characterSpacing:2},
       {text:c.name,color:"white",bold:true,fontSize:hasPat?27:30,lineHeight:1.1,margin:[0,10,0,14]},
       {canvas:[{type:"rect",x:0,y:0,w:90,h:4,color:GOLD}]},
       {text:range,color:"white",fontSize:16,bold:true,margin:[0,16,0,2]},{text:[c.venue,c.city].filter(Boolean).join(", "),color:"#dcefff",fontSize:12.5},
       {text:`${nSes} sessions · ${lectureItems} communications orales · ${posterItems} posters`,color:"#dcefff",fontSize:10.5,margin:[0,18,0,0]}],margin:[20,hasPat?PH+10:130,20,0]},
-    {absolutePosition:{x:56,y:752},stack:[{text:"Fédération Algérienne de Pharmacie",color:"white",bold:true,fontSize:13,margin:[0,0,0,4]},{text:"Version du "+fmtAt(pub.generatedAt)+" · programme susceptible d'évoluer",color:"#cfe6f7",fontSize:9}]}];
+    {absolutePosition:{x:56,y:752},stack:[{text:"Fédération Algérienne de Pharmacie",color:"white",bold:true,fontSize:13,margin:[0,0,0,4]},{text:"Version du "+fmtAt(pub.generatedAt)+(isDefinitive(c,String(pub.generatedAt||"").slice(0,10))?" · programme définitif":" · programme provisoire, susceptible d'évoluer jusqu'à la veille du congrès"),color:"#cfe6f7",fontSize:9}]}];
   /* --- Mot du président --- */
   const PR=BK.president||{}, prText=String(PR.text||"").trim();
   const president=PR.show!==false&&prText?[...H1(PR.heading||"Mot du Président",true,"portrait"),
@@ -694,7 +725,7 @@ function printProgramme(){
     return `<section class="ses k-${esc(s.type)}"><div class="sh"><span class="tm">${esc(s.start)}–${esc(s.end)}</span><span class="room">${esc(s.allRooms?"Toutes salles":rn(s.roomId))}</span>${s.code?`<span class="code">${esc(s.code)}</span>`:""}<span class="ty">${esc(ty)}</span></div>
       <h3>${esc(s.title)}</h3>${s.subtitle?`<div class="sub">${esc(s.subtitle)}</div>`:""}${s.theme?`<div class="theme">${esc(s.theme)}</div>`:""}
       ${grp("Modération",s.moderators)}${grp("Panélistes",s.panelists)}${grp("Animation",(s.facilitators||[]).concat(s.instructors||[]))}
-      ${s.sponsor?`<div class="grp"><span class="lab">Sponsor</span> <b>${esc(s.sponsor.company)}</b>${s.sponsor.presentationTitle?" — "+esc(s.sponsor.presentationTitle):""}${s.sponsor.speaker?" · "+esc(s.sponsor.speaker.name):""}</div>`:""}
+      ${s.sponsor?`<div class="grp"><span class="lab">Sponsor</span> <b>${esc(s.sponsor.company)}</b>${s.sponsor.presentationTitle?" — "+esc(s.sponsor.presentationTitle):""}${spNames(s.sponsor)?" · "+esc(spNames(s.sponsor)):""}</div>`:""}
       ${s.lectures&&s.lectures.length?`<table class="lec">${s.lectures.map(l=>`<tr><td class="lt">${esc(l.start||"")}</td><td><b>${esc(l.title||"")}</b>${l.speaker?`<div class="spk">${nm(l.speaker)}</div>`:""}</td></tr>`).join("")}</table>`:""}
       ${s.posters&&s.posters.length?`<table class="lec">${s.posters.map(l=>`<tr><td class="lt">${esc(l.board||"")}</td><td><b>${esc(l.title||"")}</b>${l.presenter?`<div class="spk">${nm(l.presenter)}${l.ref?` <span class="inst">· ${esc(l.ref)}</span>`:""}</div>`:""}</td></tr>`).join("")}</table>`:""}
       ${!(s.lectures&&s.lectures.length)?grp("Intervenants",s.speakers):""}</section>`; };
@@ -739,7 +770,7 @@ function snapCard(s){
     ${s.facilitators&&s.facilitators.length?`<h4 class="eyebrow" style="margin-top:12px">Animation</h4>${ppl(s.facilitators.concat(s.instructors||[]))}`:""}
     ${s.objectives?`<h4 class="eyebrow" style="margin-top:12px">Objectifs</h4><p style="margin:4px 0">${esc(s.objectives)}</p>`:""}
     ${s.audience?`<p class="small"><b>Public :</b> ${esc(s.audience)}${s.capacity?` · ${esc(s.capacity)} places`:""}${s.registration?" · inscription requise":""}</p>`:""}
-    ${s.sponsor?`<h4 class="eyebrow" style="margin-top:12px">Sponsor</h4><div class="spk"><b>${esc(s.sponsor.company)}</b>${s.sponsor.presentationTitle?`<span>${esc(s.sponsor.presentationTitle)}</span>`:""}${s.sponsor.speaker?`<span class="small muted">${esc(s.sponsor.speaker.name)}</span>`:""}</div>`:""}
+    ${s.sponsor?`<h4 class="eyebrow" style="margin-top:12px">Sponsor</h4><div class="spk"><b>${esc(s.sponsor.company)}</b>${s.sponsor.presentationTitle?`<span>${esc(s.sponsor.presentationTitle)}</span>`:""}${spNames(s.sponsor)?`<span class="small muted">${esc(spNames(s.sponsor))}</span>`:""}</div>`:""}
     ${s.speakers&&s.speakers.length?`<h4 class="eyebrow" style="margin-top:12px">Intervenants</h4>${ppl(s.speakers)}`:""}</div>`;
 }
 function pubPersonModal(id){ const items=[]; let person=null; pubSessions().forEach(s=>personsOfSnap(s).forEach(({p,role})=>{ if(p.id===id){ person=p; items.push({s,role}); } })); if(!person) return;
@@ -901,12 +932,14 @@ function evBlock(s,mode,y,h){
 }
 function placeNow(){
   const nl=$("#nowline"), tg=$(".tg"); if(!nl||!tg) return;
-  const n=P.nowIn(C().timezone), t0=+tg.dataset.t0, t1=+tg.dataset.t1;
+  const n=NOW(), t0=+tg.dataset.t0, t1=+tg.dataset.t1;
   if(tg.dataset.day!==n.day||n.min<t0||n.min>t1){ nl.hidden=true; return; }
   const ppm=parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ppm"))||1.35;
   const col=$(".tg-col"); nl.hidden=false; nl.style.top=((col?col.offsetTop:44)+(n.min-t0)*ppm)+"px"; nl.dataset.t=P.fromMin(n.min);
+  const ls=S.mode==="public"&&$("#livestrip"); if(ls) ls.outerHTML=liveStripHtml()||'<div id="livestrip" hidden></div>';
 }
-setInterval(()=>{ if(isCongressNow()) { if(S.mode==="public"&&!$(".scrim")) render(); else placeNow(); } },60000);
+/* Suivi en temps réel : la ligne rouge et le bandeau « En direct » avancent toutes les 30 secondes */
+setInterval(()=>{ if(isCongressNow()) { if(S.mode==="public"&&!$(".scrim")&&!(document.activeElement&&document.activeElement.id==="pq")) render(); else placeNow(); } },30000);
 
 /* ======================= Administration ======================= */
 const TABS=[["dash","Tableau de bord"],["builder","Constructeur"],["regs","Inscriptions"],["sessions","Sessions"],["people","Intervenants"],["symposia","Symposiums"],["apercu","Aperçu & PDF"],["audit","Journal"],["config","Configuration"]];
@@ -1171,7 +1204,9 @@ function aConfig(){
        <div><label class="lbl" for="cb-from${i}">De</label><input class="in" type="time" id="cb-from${i}" value="${esc(b.from)}"></div><div><label class="lbl" for="cb-to${i}">À</label><input class="in" type="time" id="cb-to${i}" value="${esc(b.to)}"></div>
        <div style="grid-column:1/-1"><label class="lbl">Salles fermées</label><div class="row">${c.rooms.map(r=>`<label class="chk"><input type="checkbox" data-blk="${i}" value="${r.id}"${b.rooms.includes(r.id)?" checked":""}> ${esc(r.name)}</label>`).join("")}</div></div>
        <div style="grid-column:1/-1"><label class="lbl" for="cb-lbl${i}">Libellé</label><input class="in" id="cb-lbl${i}" value="${esc(b.label)}"></div></div>`).join("<hr style='border:0;border-top:1px solid var(--line)'>")}
-     <p class="small muted" style="margin:0">Aucune session ne peut être publiée ni déposée dans une salle fermée.</p></div>
+     <p class="small muted" style="margin:0">Aucune session ne peut être publiée ni déposée dans une salle fermée.</p>
+     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><div><label class="lbl" for="cl-day">Cérémonie de clôture : jour</label><select class="sel" id="cl-day">${c.days.map((d,i)=>`<option value="${d.date}"${i===c.days.length-1?" selected":""}>${esc(d.label||"Jour "+(i+1))} · ${esc(d.date)}</option>`).join("")}</select></div><div><label class="lbl" for="cl-from">à partir de</label><input class="in" type="time" id="cl-from" value="17:00" style="width:120px"></div>
+       <button class="btn ghost sm" data-act="cfclosing">Fermer toutes les salles pour la clôture</button><button class="btn subtle sm" data-act="cfblockadd">+ Ajouter une fermeture</button><span class="tiny muted">Enregistrez d'abord vos autres modifications de cette page.</span></div></div>
    <div class="card stack"><h3 style="font-size:16px">Trame horaire type</h3><div class="tw" style="border:0"><table><thead><tr><th>Début</th><th>Fin</th><th>Type</th><th>Libellé</th></tr></thead><tbody>
      ${c.template.map((t,i)=>`<tr><td><input class="in" type="time" id="ct-s${i}" value="${t.start}"></td><td><input class="in" type="time" id="ct-e${i}" value="${t.end}"></td><td><select class="sel" id="ct-k${i}">${[["session","Session scientifique"],["symposium","Symposium"],["break","Pause"]].map(([k,l])=>`<option value="${k}"${t.kind===k?" selected":""}>${l}</option>`).join("")}</select></td><td><input class="in" id="ct-l${i}" value="${esc(t.label)}"></td></tr>`).join("")}
      </tbody></table></div><p class="small muted" style="margin:0">La trame sert à générer les créneaux vides d'un jour depuis le constructeur.</p></div>
@@ -1232,7 +1267,7 @@ function drawEditor(){
   if(s.type==="symposium"){ const sp=s.sponsor||{}; body=`<div class="fgrid"><div><label class="lbl" for="e-co">Laboratoire / entreprise</label><input class="in" id="e-co" value="${esc(sp.company)}" placeholder="En attente d'attribution"></div>
     <div><label class="lbl" for="e-com">Statut commercial (interne)</label><select class="sel" id="e-com">${Object.entries(P.SPONSOR_STATUS).map(([k,v])=>`<option value="${k}"${sp.commercial===k?" selected":""}>${v}</option>`).join("")}</select></div></div>
     <div><label class="lbl" for="e-pt">Titre de la présentation</label><input class="in" id="e-pt" value="${esc(sp.presentationTitle)}"></div>
-    <div><label class="lbl">Orateur du symposium</label>${picker("sponsor",sp.speakerId?[sp.speakerId]:[],1)}</div>
+    <div><label class="lbl">Intervenants du symposium <span class="tiny muted">(un ou plusieurs)</span></label>${picker("sponsor",P.symIds(sp),8)}</div>
     <div class="fgrid"><div><label class="lbl" for="e-logo">Logo du sponsor (adresse https)</label><input class="in" id="e-logo" value="${esc(sp.logo)}" placeholder="https://…"></div>
     <div style="align-self:end"><label class="chk"><input type="checkbox" id="e-spv"${sp.detailsVisible!==false?" checked":""}> Afficher le sponsor au public</label></div></div>`; }
   if(s.type==="ceremony") body=`<div><label class="lbl" for="e-kind">Type d'événement</label><select class="sel" id="e-kind">${P.CEREMONY_KINDS.map(k=>`<option${s.kind===k?" selected":""}>${esc(k)}</option>`).join("")}</select></div>`+persons("speakers",0,"Intervenants");
@@ -1329,8 +1364,8 @@ function picker(field,ids,max){
   return `<div class="chips" data-picker="${esc(field)}" data-max="${max||0}">${ids.map(id=>{ const p=pm[id]; const n=P.displayName(p)||"Fiche supprimée"; return `<span class="chip ${busy.has(n)?"warn":""}" title="${esc(p?p.institution||"":"")}">${esc(n)}${busy.has(n)?" ⚠":""}<button data-act="unpick" data-f="${esc(field)}" data-v="${esc(id)}" aria-label="Retirer">×</button></span>`; }).join("")}
     ${!max||ids.length<max?`<div class="pick"><input class="in" placeholder="Rechercher ou créer une personne…" data-pick="${esc(field)}" autocomplete="off"><div class="pick-list" hidden></div></div>`:""}</div>`;
 }
-function getIds(f){ const s=ED.s; if(f.startsWith("pos:")){ const l=s.posters[+f.slice(4)]; return l&&l.presenterId?[l.presenterId]:[]; } if(f.startsWith("lec:")){ const l=s.lectures[+f.slice(4)]; return l.speakerId?[l.speakerId]:[]; } if(f==="sponsor") return s.sponsor&&s.sponsor.speakerId?[s.sponsor.speakerId]:[]; return s[f]||[]; }
-function setIds(f,ids){ const s=ED.s; if(f.startsWith("pos:")){ s.posters[+f.slice(4)].presenterId=ids[0]||""; return; } if(f.startsWith("lec:")) s.lectures[+f.slice(4)].speakerId=ids[0]||""; else if(f==="sponsor") s.sponsor.speakerId=ids[0]||""; else s[f]=ids; }
+function getIds(f){ const s=ED.s; if(f.startsWith("pos:")){ const l=s.posters[+f.slice(4)]; return l&&l.presenterId?[l.presenterId]:[]; } if(f.startsWith("lec:")){ const l=s.lectures[+f.slice(4)]; return l.speakerId?[l.speakerId]:[]; } if(f==="sponsor") return s.sponsor?P.symIds(s.sponsor):[]; return s[f]||[]; }
+function setIds(f,ids){ const s=ED.s; if(f.startsWith("pos:")){ s.posters[+f.slice(4)].presenterId=ids[0]||""; return; } if(f.startsWith("lec:")) s.lectures[+f.slice(4)].speakerId=ids[0]||""; else if(f==="sponsor"){ s.sponsor.speakerIds=ids.slice(0,8); s.sponsor.speakerId=ids[0]||""; } else s[f]=ids; }
 function bindPickers(){
   $$("[data-pick]").forEach(inp=>{
     const box=inp.nextElementSibling, f=inp.dataset.pick;
@@ -1508,6 +1543,9 @@ document.addEventListener("click",async e=>{
   if(a==="scrim"){ if(e.target===t) (t.classList.contains("stacked")?closeModal():closeAll()); return; }
   if(/^(rgtab|cm[a-z]+)$/.test(a)) return regComm(a,v);
   if(/^bk[a-z]+$/.test(a)) return bkAct(a,v,t);
+  if(a==="simnow"){ const tm=$("#sim-time").value||"10:00"; S.simNow={day:$("#sim-day").value,min:P.toMin(tm)}; S.pubDay=S.simNow.day; render(); return; }
+  if(a==="rgdups"){ S.rgD=!S.rgD; render(); return; }
+  if(a==="simreal"){ S.simNow=null; render(); return; }
   if(a==="ev"||a==="psession"){ if(S.mode==="public"||(S.mode==="admin"&&S.tab==="apercu")) pubSessionModal(v); return; }
   switch(a){
     case "mode": if(v==="proposer") v="public"; S.mode=v; if(v==="proposer") S.pfDone=null; if(v==="inscription") S.rfDone=null; try{ history.replaceState(null,"","#"+(v==="admin"?"admin":v==="proposer"?"proposer":v==="inscription"?"inscription":"programme")); }catch(_){}
@@ -1659,6 +1697,11 @@ document.addEventListener("click",async e=>{
       S.sel.clear(); await reload(); toast(`${ok} session(s) mises à jour${ko.length?` · ${ko.length} refusée(s) : ${ko[0].error}`:""}.`,ko.length?9000:0); break; }
     /* configuration */
     case "savecfg": await saveConfig(); break;
+    case "cfclosing": case "cfblockadd": { const c=clone(C()), day=a==="cfclosing"?$("#cl-day").value:(c.days[0]||{}).date, from=a==="cfclosing"?($("#cl-from").value||"17:00"):"12:00";
+      c.blocks=(c.blocks||[]).filter(b=>!(a==="cfclosing"&&b.label==="Cérémonie de clôture"));
+      let n=c.blocks.length+1; while(c.blocks.some(b=>b.id==="BL"+n)) n++;
+      c.blocks.push({id:"BL"+n,day,from,to:a==="cfclosing"?(P.toMin(c.dayEnd||"20:00")>P.toMin(from)?c.dayEnd:"23:59"):"13:00",rooms:c.rooms.map(r=>r.id),label:a==="cfclosing"?"Cérémonie de clôture":"Fermeture"});
+      try{ await api.saveCongress(c); await reload(); render(); toast(a==="cfclosing"?`Toutes les salles sont fermées le ${fmtDay(day)} à partir de ${from} (cérémonie de clôture).`:"Fermeture ajoutée : réglez le jour, les heures et les salles puis enregistrez.",6000); }catch(e){ toast(e.message,6000); } return; }
     case "cfroomadd": { const c=clone(C()); let n=c.rooms.length+1; while(c.rooms.some(r=>r.id==="R"+n)) n++; c.rooms.push({id:"R"+n,name:v||("Salle "+n),main:false}); try{ await api.saveCongress(c); await reload(); render(); toast("Piste « "+(v||("Salle "+n))+" » ajoutée."); }catch(err){ toast(err.message); } break; }
     case "cfroomdel": { if(!t.dataset.armed){ t.dataset.armed="1"; t.textContent="Supprimer ?"; return; } const c=clone(C()); if((S.data.sessions||[]).some(s=>s.roomId===v)){ toast("Cette piste contient des sessions."); return; } c.rooms=c.rooms.filter(r=>r.id!==v); try{ await api.saveCongress(c); await reload(); render(); toast("Piste supprimée."); }catch(err){ toast(err.message); } break; }
     case "seed": try{ await api.seedDemo(); await reload(); toast("Données de démonstration chargées."); }catch(err){ toast(err.message); } break;
@@ -1776,8 +1819,18 @@ function readRF(){ $$("[data-rf]").forEach(el=>{ const k=el.dataset.rf; S.rf[k]=
 const regs=()=>(S.data&&S.data.registrations)||[];
 const regName=r=>[r.title,r.firstName,r.lastName].filter(Boolean).join(" ");
 function replaceReg(r){ const L=S.data.registrations=S.data.registrations||[], i=L.findIndex(x=>x.id===r.id); if(i>=0) L[i]=r; else L.push(r); }
+/* Doublons d'inscription : même e-mail, même téléphone (9 derniers chiffres) ou même nom + prénom (sans accents ni casse) */
+function regDups(){
+  const A=regs().filter(r=>r.status!=="annulee"), key=x=>String(x||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,"");
+  const by={}, add=(k,r,why)=>{ if(!k) return; (by[k]=by[k]||[]).push({r,why}); };
+  A.forEach(r=>{ add("e:"+String(r.email||"").trim().toLowerCase(),r,"même e-mail"); const ph=String(r.phone||"").replace(/\D/g,"").slice(-9); if(ph.length===9) add("p:"+ph,r,"même téléphone");
+    const n=key(r.lastName)+"|"+key(r.firstName); if(n.length>3) add("n:"+n,r,"même nom"); const n2=key(r.firstName)+"|"+key(r.lastName); if(n2!==n&&n2.length>3) add("n:"+n2,r,"même nom (inversé)"); });
+  const out={}; Object.values(by).forEach(L=>{ const ids=[...new Set(L.map(x=>x.r.id))]; if(ids.length<2) return; L.forEach(x=>{ const o=out[x.r.id]=out[x.r.id]||{with:new Set(),why:new Set()}; ids.forEach(i=>i!==x.r.id&&o.with.add(i)); o.why.add(x.why); }); });
+  return out;
+}
 function regFiltered(){ const q=P.suggestName?String(S.rgQ||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,""):"";
-  return regs().filter(r=>{ if(S.rgT&&r.tarif!==S.rgT) return false; if(S.rgP==="du"&&(r.paid||r.status==="annulee")) return false; if(S.rgP==="paye"&&!r.paid) return false;
+  const DP=S.rgD?regDups():null;
+  return regs().filter(r=>{ if(DP&&!DP[r.id]) return false; if(S.rgT&&r.tarif!==S.rgT) return false; if(S.rgP==="du"&&(r.paid||r.status==="annulee")) return false; if(S.rgP==="paye"&&!r.paid) return false;
     if(S.rgH==="oui"&&!r.checkedIn) return false; if(S.rgH==="non"&&r.checkedIn) return false; if(S.rgS!=="all"&&r.status==="annulee") return false;
     if(!q) return true; return [r.id,r.firstName,r.lastName,r.email,r.institution,r.abstractRef,r.phone].join(" ").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").includes(q); }); }
 function regKpis(){ const A=regs().filter(r=>r.status!=="annulee"), due=A.reduce((t,r)=>t+(+r.amount||0),0), got=A.filter(r=>r.paid).reduce((t,r)=>t+(+r.amount||0),0);
@@ -1808,15 +1861,17 @@ function aRegs(){
     <div class="card stack"><div class="row" style="gap:8px;flex-wrap:wrap"><input class="in" id="rg-q" placeholder="Rechercher : nom, n° de badge, e-mail, établissement, référence…" value="${esc(S.rgQ||"")}" style="flex:1;min-width:220px">
       <select class="sel" id="rg-p" aria-label="Paiement" style="width:auto"><option value="">Tous paiements</option><option value="du"${S.rgP==="du"?" selected":""}>Reste à payer</option><option value="paye"${S.rgP==="paye"?" selected":""}>Payé</option></select>
       <select class="sel" id="rg-h" aria-label="Présence" style="width:auto"><option value="">Présents et absents</option><option value="oui"${S.rgH==="oui"?" selected":""}>Présents</option><option value="non"${S.rgH==="non"?" selected":""}>Pas encore arrivés</option></select>
-      <select class="sel" id="rg-s" aria-label="Statut" style="width:auto"><option value="">Inscriptions actives</option><option value="all"${S.rgS==="all"?" selected":""}>Y compris annulées</option></select></div>
+      <select class="sel" id="rg-s" aria-label="Statut" style="width:auto"><option value="">Inscriptions actives</option><option value="all"${S.rgS==="all"?" selected":""}>Y compris annulées</option></select>
+      ${(()=>{ const n=Object.keys(regDups()).length; return `<button class="btn ${S.rgD?"":"ghost"} sm" data-act="rgdups" style="${n?"color:"+(S.rgD?"#fff":"#b4141f")+";border-color:#f3c1c4"+(S.rgD?";background:#b4141f":""):""}">${S.rgD?"✕ Tous les inscrits":"⚠ Doublons possibles ("+n+")"}</button>`; })()}</div>
       <div class="row" style="gap:8px"><span class="small muted">${L.length} inscription(s)</span><span class="spacer"></span>${L.length?`<button class="btn subtle sm" data-act="cmlist">✉ Écrire à ces ${L.length} inscrit(s)</button>`:""}</div>
       <div class="tw"><table><thead><tr><th>N°</th><th>Participant</th><th>Catégorie · établissement</th><th>Tarif</th><th>Paiement</th><th>Présence</th><th></th></tr></thead><tbody>
-      ${L.map(r=>`<tr${r.status==="annulee"?' style="opacity:.55"':""}><td class="mono">${esc(r.id)}</td><td><b>${esc(regName(r))}</b><div class="tiny muted">${esc(r.email)}${r.phone?" · "+esc(r.phone):""}${r.lunch?` · <b style="color:#8a5a00">Déjeuner</b>`:""}${r.whatsapp==="oui"?` · <b style="color:#15803d">WhatsApp</b>`:r.whatsappNo?` · <b style="color:#15803d">WhatsApp ${esc(r.whatsappNo)}</b>`:r.whatsapp==="non"?" · pas de WhatsApp":""}</div>${r.abstractRef?`<div class="tiny mono">${esc(r.abstractRef)}${r.decision?" · "+esc(r.decision):""}</div>`:""}</td>
+      ${(()=>{ RDUP=regDups(); return ""; })()}${(S.rgD?L.slice().sort((a,b)=>(regName(a)).localeCompare(regName(b),"fr")):L).map(r=>`<tr${r.status==="annulee"?' style="opacity:.55"':RDUP[r.id]?' style="background:#fff5f5"':""}><td class="mono">${esc(r.id)}</td><td><b>${esc(regName(r))}</b>${RDUP[r.id]?` <span class="pill" style="background:#fde2e4;color:#b4141f" title="Doublon possible avec ${esc([...RDUP[r.id].with].join(", "))} (${esc([...RDUP[r.id].why].join(", "))})">⚠ doublon ? ${esc([...RDUP[r.id].with].join(", "))}</span>`:""}<div class="tiny muted">${esc(r.email)}${r.phone?" · "+esc(r.phone):""}${r.lunch?` · <b style="color:#8a5a00">Déjeuner</b>`:""}${r.whatsapp==="oui"?` · <b style="color:#15803d">WhatsApp</b>`:r.whatsappNo?` · <b style="color:#15803d">WhatsApp ${esc(r.whatsappNo)}</b>`:r.whatsapp==="non"?" · pas de WhatsApp":""}</div>${r.abstractRef?`<div class="tiny mono">${esc(r.abstractRef)}${r.decision?" · "+esc(r.decision):""}</div>`:""}</td>
         <td class="small">${esc(r.category)}<div class="tiny muted">${esc(r.institution)}${r.wilaya?" · "+esc(r.wilaya):""}</div></td><td class="small">${esc(r.tarifLabel)}<div class="mono">${esc(money(r.amount))}</div>${r.source==="sur_place"?`<div class="tiny muted">sur place</div>`:""}</td>
         <td>${payCell(r)}</td><td>${presCell(r)}</td><td class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn subtle sm" data-act="cmone" data-v="${esc(r.id)}" title="Écrire un e-mail personnalisé" aria-label="Écrire à ${esc(regName(r))}">✉</button><button class="btn subtle sm" data-act="rgbadge" data-v="${esc(r.id)}">Badge</button><button class="btn subtle sm" data-act="rgedit" data-v="${esc(r.id)}">Modifier</button></td></tr>`).join("")||`<tr><td colspan="7" class="muted">Aucune inscription.</td></tr>`}
       </tbody></table></div></div>`}`;
 }
 /* ===================== Inscriptions : statistiques ===================== */
+let RDUP={};
 const rgActive=()=>regs().filter(r=>r.status!=="annulee");
 function stBars(title,rows,opt={}){
   const tot=opt.total||rows.reduce((t,x)=>t+x[1],0)||1, max=Math.max(1,...rows.map(x=>x[1]));
@@ -1887,18 +1942,38 @@ const CM_TPL={
   paiement:{label:"Rappel de paiement",preset:{pay:"du"},subject:"Rappel : règlement de votre inscription {numero} – {congres_court}",body:"Bonjour {salutation},\n\nVotre inscription au {congres} est bien enregistrée sous le numéro {numero} ({tarif}).\n\nIl vous reste à régler : {reste}.\n{modalites}\n\nVotre badge : {badge}\n\nAu plaisir de vous accueillir le {dates}, {lieu}.\n\nBien cordialement,"},
   rappel:{label:"Rappel avant le congrès (badge)",subject:"J-2 : votre badge pour le {congres_court}",body:"Bonjour {salutation},\n\nLe {congres} se tient le {dates}, {lieu}. Nous avons hâte de vous y accueillir.\n\nVotre numéro d'inscription : {numero}\nFormule : {formule}\nVotre badge (à présenter à l'accueil, sur téléphone ou imprimé) : {badge}\n\nSituation de paiement : {statut_paiement}.\n\nLe programme complet est disponible en ligne : {programme}\n\nÀ très bientôt,"},
   communicant:{label:"Information aux communicants",preset:{types:["oral","poster"]},subject:"Votre communication {reference} au {congres_court}",body:"Bonjour {salutation},\n\nVous êtes inscrit(e) comme {categorie} pour la communication {reference} « {titre_resume} ».\n\nMerci de consulter le programme pour connaître votre session, votre salle et votre horaire : {programme}\n\nBien cordialement,"},
+  modDesign:{label:"Modérateurs · désignation",mode:"intervenants",role:"Modérateur",subject:"Désignation comme modérateur – {congres_court}",body:"Bonjour {salutation},\n\nLe comité scientifique a le plaisir de vous désigner comme modérateur/modératrice de la session suivante du {congres} :\n\n{sessions}\n\nVotre rôle :\n• accueillir et présenter les intervenants ;\n• faire respecter strictement le temps de parole de chacun ;\n• animer la discussion avec la salle ;\n• rédiger, à l'issue de la session, une courte synthèse des recommandations.\n\nNous vous remercions de bien vouloir confirmer votre disponibilité en répondant à ce message. Merci de vous présenter dans la salle 15 minutes avant le début de la session.\n\nBien cordialement,"},
+  modTemps:{label:"Modérateurs · respect du temps",mode:"intervenants",role:"Modérateur",subject:"Consignes de temps pour votre session – {congres_court}",body:"Bonjour {salutation},\n\nVous modérez :\n\n{sessions}\n\nAfin de tenir le programme, merci de veiller au strict respect du temps :\n• chaque intervenant dispose du temps indiqué ci-dessus, discussion comprise ou non selon le format de la session ;\n• signalez-lui la fin de son temps 2 minutes avant l'échéance, puis interrompez-le poliment à l'heure ;\n• regroupez les questions en fin de session si le temps est serré ;\n• la session doit impérativement se terminer à l'heure prévue, la salle accueillant l'activité suivante.\n\nUn chronomètre sera à votre disposition. Merci pour votre précieuse collaboration.\n\nBien cordialement,"},
+  modSynth:{label:"Modérateurs · synthèse des recommandations",mode:"intervenants",role:"Modérateur",subject:"Synthèse des recommandations de votre session – {congres_court}",body:"Bonjour {salutation},\n\nMerci d'avoir modéré :\n\n{sessions}\n\nAfin de préparer les recommandations finales du congrès, nous vous serions reconnaissants de nous transmettre, en réponse à ce message et au plus tard 48 heures après la session, une synthèse comprenant :\n1. les principaux messages des communications (3 à 5 points) ;\n2. les points forts de la discussion ;\n3. trois à cinq recommandations concrètes et applicables ;\n4. les éventuelles perspectives (travaux, groupes de travail, actions).\n\nUne demi-page à une page suffit. Ces synthèses seront intégrées au rapport final du congrès.\n\nAvec nos remerciements,"},
   merci:{label:"Remerciement après le congrès",preset:{pres:"oui"},subject:"Merci pour votre participation au {congres_court}",body:"Bonjour {salutation},\n\nMerci d'avoir participé au {congres}. Votre présence a contribué à la réussite de cette édition.\n\nAu plaisir de vous retrouver lors de nos prochains rendez-vous,"}
 };
-const CM_VARS=[["salutation","Dr Rania ZENNAKI (ou « Madame, Monsieur »)"],["civilite","Dr / Pr"],["prenom","Prénom"],["nom","NOM"],["numero","N° d'inscription"],["categorie","Catégorie d'inscription"],["profession","Profession"],["etablissement","Établissement"],["tarif","Tarif"],["montant","Montant"],["reste","Reste à payer"],["statut_paiement","réglé / à régler / gratuit"],["formule","Avec / sans déjeuner"],["badge","Lien du badge"],["reference","Réf. du résumé"],["titre_resume","Titre du résumé"],["congres","Nom du congrès"],["congres_court","Nom court"],["dates","Dates"],["lieu","Lieu"],["programme","Lien du programme"],["modalites","Modalités de paiement"]];
-function cmState(){ if(!S.cm) S.cm={mode:"groupe",f:{types:[],lunch:"",pay:"",pres:"",src:"",cancel:false},ids:[],free:"",tpl:"libre",subject:CM_TPL.libre.subject,body:CM_TPL.libre.body,test:(()=>{ try{ return localStorage.getItem("fapprog.cmtest")||""; }catch(_){ return ""; } })(),pq:"",run:null,hist:null}; return S.cm; }
+const CM_VARS=[["sessions","Sessions de l'intervenant (détail)"],["role","Rôle (modérateur…)"],["session_titre","Titre de sa session"],["session_date","Date de sa session"],["session_heure","Horaire de sa session"],["session_salle","Salle de sa session"],["salutation","Dr Rania ZENNAKI (ou « Madame, Monsieur »)"],["civilite","Dr / Pr"],["prenom","Prénom"],["nom","NOM"],["numero","N° d'inscription"],["categorie","Catégorie d'inscription"],["profession","Profession"],["etablissement","Établissement"],["tarif","Tarif"],["montant","Montant"],["reste","Reste à payer"],["statut_paiement","réglé / à régler / gratuit"],["formule","Avec / sans déjeuner"],["badge","Lien du badge"],["reference","Réf. du résumé"],["titre_resume","Titre du résumé"],["congres","Nom du congrès"],["congres_court","Nom court"],["dates","Dates"],["lieu","Lieu"],["programme","Lien du programme"],["modalites","Modalités de paiement"]];
+const CM_ROLES=["Modérateur","Orateur","Panéliste","Animateur","Formateur","Intervenant","Orateur (symposium)","Poster"];
+/* Intervenants du programme (modérateurs, orateurs…) avec leurs sessions */
+function cmSpeakers(role){
+  const pm=pmap(), m={};
+  sessionsActive().filter(s=>s.type!=="break").sort((a,b)=>a.day.localeCompare(b.day)||P.toMin(a.start)-P.toMin(b.start)).forEach(s=>P.peopleOf(s).forEach(x=>{ if(role&&x.role!==role) return; const p=pm[x.id]; if(!p) return;
+    const o=m[x.id]=m[x.id]||{kind:"person",id:x.id,email:String(p.email||"").trim().toLowerCase(),title:p.title||"",firstName:p.firstName||"",lastName:p.lastName||"",institution:p.institution||"",items:[]};
+    if(!o.items.some(i=>i.s.id===s.id&&i.role===x.role)) o.items.push({s,role:x.role}); }));
+  return Object.values(m).sort((a,b)=>(a.lastName||"").localeCompare(b.lastName||"","fr"));
+}
+function cmSesLine(s){ const D=P.dur(s), L=s.lectures||[]; let det="";
+  if(s.type==="lectures"&&L.length){ const ds=[...new Set(L.map(l=>+l.duration||0))]; det=`\n   ${L.length} communication(s) de ${ds.join("/")} min${+s.discussion?" + "+s.discussion+" min de discussion":""}`; }
+  const cd=s.code||P.codeOf(s); return `• ${cd?cd+" — ":""}${s.title||P.TYPES[s.type].label}\n   ${fmtDay(s.day,{weekday:"long",day:"numeric",month:"long"})}, ${s.start}–${s.end} (${D} min) · ${s.allRooms?"toutes salles":roomName(s.roomId)}${det}`; }
+function cmState(){ if(!S.cm) S.cm={mode:"groupe",role:"Modérateur",f:{types:[],lunch:"",pay:"",pres:"",src:"",cancel:false},ids:[],free:"",tpl:"libre",subject:CM_TPL.libre.subject,body:CM_TPL.libre.body,test:(()=>{ try{ return localStorage.getItem("fapprog.cmtest")||""; }catch(_){ return ""; } })(),pq:"",run:null,hist:null}; return S.cm; }
 function cmVars(r){
   const c=C(), R0=RC(), cur=R0.currency, d=c.days||[], base=location.href.split("#")[0];
   const dates=d.length?fmtDay(d[0].date,{day:"numeric"})+(d.length>1?"–"+fmtDay(d[d.length-1].date,{day:"numeric",month:"long",year:"numeric"}):""):"";
+  if(r&&r.kind==="person"){ const it=r.items||[], s0=(it[0]||{}).s, full=[r.title,r.firstName,r.lastName].filter(Boolean).join(" ");
+    return { salutation:full||"Madame, Monsieur", civilite:r.title||"", prenom:r.firstName||"", nom:r.lastName||"", etablissement:r.institution||"", role:[...new Set(it.map(i=>i.role.toLowerCase()))].join(", "),
+      sessions:it.map(i=>cmSesLine(i.s)+(it.some(j=>j.role!==i.role)?"\n   Rôle : "+i.role.toLowerCase():"")).join("\n\n"), session_titre:s0?(s0.title||""):"", session_date:s0?fmtDay(s0.day,{weekday:"long",day:"numeric",month:"long"}):"", session_heure:s0?s0.start+"–"+s0.end:"", session_salle:s0?(s0.allRooms?"toutes salles":roomName(s0.roomId)):"",
+      numero:"", categorie:"", profession:"", tarif:"", montant:"", reste:"", statut_paiement:"", formule:"", badge:"", reference:"", titre_resume:"",
+      congres:c.name||"", congres_court:c.short||"", dates, lieu:[c.venue,c.city].filter(Boolean).join(", "), programme:base+"#programme", modalites:R0.payInfo||"" }; }
   const reg=!!(r&&r.id), full=reg?regName(r):"";
   return { salutation:full||"Madame, Monsieur", civilite:reg?r.title||"":"", prenom:reg?r.firstName||"":"", nom:reg?r.lastName||"":"", numero:reg?r.id:"", categorie:reg?(P.REG_TYPES[r.regType]||""):"", profession:reg?r.category||"":"", etablissement:reg?r.institution||"":"",
     tarif:reg?r.tarifLabel||"":"", montant:reg?money(r.amount,cur):"", reste:reg?(+r.amount>0&&!r.paid?money(r.amount,cur):"rien (réglé)"):"", statut_paiement:reg?(!(+r.amount>0)?"inscription gratuite":r.paid?"réglé":"à régler ("+money(r.amount,cur)+")"):"",
     formule:reg?(r.lunch?"avec déjeuner (J1 + J2)":"sans déjeuner"):"", badge:reg&&r.token?base+"#badge/"+r.token:"", reference:reg?r.abstractRef||"":"", titre_resume:reg?r.abstractTitle||"":"",
-    congres:c.name||"", congres_court:c.short||"", dates, lieu:[c.venue,c.city].filter(Boolean).join(", "), programme:base+"#programme", modalites:R0.payInfo||"" };
+    congres:c.name||"", congres_court:c.short||"", dates, lieu:[c.venue,c.city].filter(Boolean).join(", "), programme:base+"#programme", modalites:R0.payInfo||"", sessions:"", role:"", session_titre:"", session_date:"", session_heure:"", session_salle:"" };
 }
 const cmFill=(tpl,r)=>String(tpl||"").replace(/\{([a-z_]+)\}/g,(m,k)=>{ const v=cmVars(r); return k in v?v[k]:m; }).replace(/[ \t]+\n/g,"\n");
 const cmEmailOk=e=>/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e||"").trim());
@@ -1906,6 +1981,7 @@ function cmRecipients(){
   const m=cmState(), seen=new Set(), out=[], add=(r)=>{ const e=String(r.email||"").trim().toLowerCase(); if(!cmEmailOk(e)||seen.has(e)) return; seen.add(e); out.push(r.id?r:{email:e}); };
   if(m.mode==="groupe"){ const f=m.f; regs().filter(r=>(f.cancel||r.status!=="annulee")&&(!f.types.length||f.types.includes(r.regType))&&(!f.lunch||(f.lunch==="oui")===!!r.lunch)
       &&(!f.pay||(f.pay==="du"?(+r.amount>0&&!r.paid):f.pay==="paye"?(+r.amount>0&&r.paid):!(+r.amount>0)))&&(!f.pres||(f.pres==="oui")===!!r.checkedIn)&&(!f.src||(f.src==="sur_place")===(r.source==="sur_place"))).forEach(add); }
+  if(m.mode==="intervenants") cmSpeakers(m.role||"").forEach(add);
   if(m.mode==="individuel") m.ids.forEach(id=>{ const r=regs().find(x=>x.id===id); if(r) add(r); });
   if(m.mode==="libre") String(m.free||"").split(/[\s,;]+/).filter(Boolean).forEach(e=>{ const r=regs().find(x=>String(x.email||"").toLowerCase()===e.toLowerCase()&&x.status!=="annulee"); add(r||{email:e}); });
   return out;
@@ -1915,7 +1991,7 @@ function cmPreviewHtml(){
   const m=cmState(), L=cmRecipients(), r=L[0], s=cmFill(m.subject,r), b=cmFill(m.body,r), left=(String(m.subject)+String(m.body)).match(/\{[a-z_]+\}/g)||[];
   const unknown=[...new Set(left.filter(x=>!(x.slice(1,-1) in cmVars(null))))];
   const emptyFree=L.some(x=>!x.id)&&/\{(prenom|nom|numero|badge|tarif|montant|reste|reference|titre_resume|formule|statut_paiement|civilite|categorie|profession|etablissement)\}/.test(m.subject+m.body);
-  return `<div class="small muted">Aperçu pour <b>${r?esc(r.id?regName(r)+" <"+r.email+">":r.email):"—"}</b>${L.length>1?` (1er des ${L.length} destinataires)`:""}</div>
+  return `<div class="small muted">Aperçu pour <b>${r?esc(r.id?[r.title,r.firstName,r.lastName].filter(Boolean).join(" ")+" <"+r.email+">":r.email):"—"}</b>${L.length>1?` (1er des ${L.length} destinataires)`:""}</div>
    <div class="cm-mail"><div class="cm-subj">${esc(s)||'<span class="muted">(objet vide)</span>'}</div><div class="cm-body">${esc(b).replace(/\n/g,"<br>")}</div><div class="tiny muted" style="margin-top:8px">+ en-tête et signature du congrès ajoutés automatiquement</div></div>
    ${unknown.length?`<div class="notice warn small">Variable(s) inconnue(s), laissée(s) telle(s) quelle(s) : ${esc(unknown.join(", "))}</div>`:""}
    ${emptyFree?`<div class="notice warn small">Certaines adresses ne correspondent à aucune inscription : les variables personnelles (prénom, n°, badge…) y seront vides. Utilisez plutôt {salutation}.</div>`:""}`;
@@ -1928,6 +2004,9 @@ function aRegComm(){
   const who=m.mode==="groupe"?`<div class="stack" style="gap:8px"><div class="row" style="gap:12px;flex-wrap:wrap">${Object.entries(P.REG_TYPES).map(([k,l])=>chk(k,l)).join("")}<span class="tiny muted">(aucune case = toutes les catégories)</span></div>
       <div class="row" style="gap:8px;flex-wrap:wrap">${sel("lunch",[["","Toutes formules"],["oui","Avec déjeuner"],["non","Sans déjeuner"]])}${sel("pay",[["","Tous paiements"],["du","Reste à payer"],["paye","Payé"],["gratuit","Gratuit"]])}${sel("pres",[["","Présents et absents"],["oui","Présents"],["non","Pas encore arrivés"]])}${sel("src",[["","En ligne et sur place"],["en_ligne","Inscrits en ligne"],["sur_place","Inscrits sur place"]])}
       <label class="cm-chk"><input type="checkbox" data-cmf="cancel"${f.cancel?" checked":""}> inclure les annulées</label></div></div>`
+    :m.mode==="intervenants"?(()=>{ const all=cmSpeakers(m.role||""), noMail=all.filter(x=>!cmEmailOk(x.email)); return `<div class="stack" style="gap:8px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><label class="lbl" for="cm-role" style="margin:0">Rôle dans le programme</label><select class="sel" id="cm-role" style="width:auto"><option value="">Tous les intervenants</option>${CM_ROLES.map(r=>`<option value="${esc(r)}"${m.role===r?" selected":""}>${esc(r==="Modérateur"?"Modérateurs":r==="Orateur"?"Orateurs (sessions)":r)}</option>`).join("")}</select></div>
+      <span class="tiny muted">Destinataires tirés du programme (sessions actives). La variable {sessions} liste pour chacun ses sessions : titre, jour, horaire, salle, temps de parole.</span>
+      ${noMail.length?`<div class="notice warn small">${noMail.length} intervenant(s) sans adresse e-mail valide dans l'annuaire, non contacté(s) : ${esc(noMail.slice(0,10).map(x=>[x.title,x.firstName,x.lastName].filter(Boolean).join(" ")).join(", "))}${noMail.length>10?"…":""}</div>`:""}</div>`; })()
     :m.mode==="individuel"?`<div class="stack" style="gap:8px"><input class="in" id="cm-pq" placeholder="Chercher un participant : nom, n°, e-mail, référence…" value="${esc(m.pq||"")}" autocomplete="off">
       ${found.length?`<div class="cm-found">${found.map(r=>`<button class="btn subtle sm" data-act="cmadd" data-v="${esc(r.id)}">+ ${esc(r.id)} · ${esc(regName(r))} <span class="tiny muted">${esc(r.email)}</span></button>`).join("")}</div>`:q.length>=2?`<span class="tiny muted">Aucun participant trouvé.</span>`:""}
       <div class="row" style="gap:6px;flex-wrap:wrap">${m.ids.map(id=>{ const r=regs().find(x=>x.id===id); return r?`<span class="pill cm-chip">${esc(r.id)} · ${esc(regName(r))} <button class="cm-x" data-act="cmdel" data-v="${esc(id)}" aria-label="Retirer">×</button></span>`:""; }).join("")||`<span class="tiny muted">Aucun destinataire choisi.</span>`}</div></div>`
@@ -1940,7 +2019,7 @@ function aRegComm(){
   return `<div class="cm-grid">
    <div class="stack">
     <div class="card stack"><h3 class="st-h">1. Destinataires</h3>
-      <div class="seg" role="tablist">${[["groupe","Groupe (filtres)"],["individuel","Personnes choisies"],["libre","Adresses libres"]].map(([k,l])=>`<button type="button" data-act="cmmode" data-v="${k}" aria-pressed="${m.mode===k}">${l}</button>`).join("")}</div>
+      <div class="seg" role="tablist">${[["groupe","Inscrits (filtres)"],["intervenants","Modérateurs & intervenants"],["individuel","Inscrits choisis"],["libre","Adresses libres"]].map(([k,l])=>`<button type="button" data-act="cmmode" data-v="${k}" aria-pressed="${m.mode===k}">${l}</button>`).join("")}</div>
       ${who}
       <div class="notice ${L.length?"info":"warn"} small"><b>${L.length}</b> destinataire(s)${L.length?" (doublons d'adresse retirés)":""}</div></div>
     <div class="card stack"><h3 class="st-h">2. Message</h3>
@@ -1960,7 +2039,7 @@ function aRegComm(){
       ${m.hist?(m.hist.length?`<div class="stack" style="gap:6px">${m.hist.slice(0,30).map((h,i)=>`<div class="cm-h"><div style="flex:1;min-width:0"><b class="small">${esc(h.subject)}</b><div class="tiny muted">${esc(new Date(h.at).toLocaleString("fr-FR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}))} · ${esc(h.by||"")} · ${h.sent} envoyé(s)${h.failed?" · "+h.failed+" échec(s)":""} · ${esc(h.target||"")}</div></div><button class="btn subtle sm" data-act="cmreuse" data-v="${i}">Réutiliser</button></div>`).join("")}</div>`:`<span class="small muted">Aucun envoi enregistré.</span>`):""}</div>
    </div></div>`;
 }
-function cmTargetLabel(){ const m=cmState(), f=m.f; if(m.mode==="individuel") return "personnes choisies"; if(m.mode==="libre") return "adresses libres";
+function cmTargetLabel(){ const m=cmState(), f=m.f; if(m.mode==="individuel") return "personnes choisies"; if(m.mode==="intervenants") return "intervenants · "+(m.role||"tous"); if(m.mode==="libre") return "adresses libres";
   return ["groupe",f.types.length?f.types.map(t=>P.REG_TYPES[t]).join("/"):"toutes catégories",f.lunch&&(f.lunch==="oui"?"avec déjeuner":"sans déjeuner"),f.pay&&({du:"reste à payer",paye:"payé",gratuit:"gratuit"})[f.pay],f.pres&&(f.pres==="oui"?"présents":"absents"),f.src&&(f.src==="sur_place"?"sur place":"en ligne")].filter(Boolean).join(" · "); }
 const cmRefreshPrev=()=>{ const p=$("#cm-prev"); if(p) p.innerHTML=cmPreviewHtml(); };
 function cmRedraw(focusId){ const el=focusId&&$("#"+focusId), pos=el&&el.selectionStart; render(); const n=focusId&&$("#"+focusId); if(n){ n.focus(); try{ n.setSelectionRange(pos,pos); }catch(_){} } }
@@ -2090,7 +2169,9 @@ document.addEventListener("change",e=>{ const t=e.target;
   if(t.dataset&&t.dataset.bk&&t.tagName==="SELECT"){ S.bkDirty=true; render(); }
   if(t.dataset&&t.dataset.cmtype){ const f=cmState().f, k=t.dataset.cmtype; f.types=t.checked?[...new Set(f.types.concat(k))]:f.types.filter(x=>x!==k); render(); }
   if(t.dataset&&t.dataset.cmf){ const f=cmState().f; f[t.dataset.cmf]=t.type==="checkbox"?t.checked:t.value; render(); }
-  if(t.id==="cm-tpl"){ const m=cmState(), T=CM_TPL[t.value]; if(T){ const cur=CM_TPL[m.tpl]; if(cur&&(m.subject!==cur.subject||m.body!==cur.body)&&!confirm("Remplacer l'objet et le texte actuels par ce modèle ?")){ t.value=m.tpl; return; } m.tpl=t.value; m.subject=T.subject; m.body=T.body; if(T.preset&&m.mode==="groupe") m.f=Object.assign({types:[],lunch:"",pay:"",pres:"",src:"",cancel:false},T.preset); render(); } }
+  if(t.id==="cm-role"){ cmState().role=t.value; render(); }
+  if(t.id==="cm-tpl"){ const m=cmState(), T=CM_TPL[t.value]; if(T){ const cur=CM_TPL[m.tpl]; if(cur&&(m.subject!==cur.subject||m.body!==cur.body)&&!confirm("Remplacer l'objet et le texte actuels par ce modèle ?")){ t.value=m.tpl; return; } m.tpl=t.value; m.subject=T.subject; m.body=T.body; if(T.mode){ m.mode=T.mode; m.role=T.role||""; } else if(T.preset&&m.mode==="intervenants") m.mode="groupe";
+      if(T.preset&&m.mode==="groupe") m.f=Object.assign({types:[],lunch:"",pay:"",pres:"",src:"",cancel:false},T.preset); render(); } }
   if(["rg-p","rg-h","rg-s"].includes(t.id)){ S[{"rg-p":"rgP","rg-h":"rgH","rg-s":"rgS"}[t.id]]=t.value; render(); } });
 document.addEventListener("toggle",e=>{ const d=e.target; if(d&&d.dataset&&d.dataset.bksec){ (S.bkOpen=S.bkOpen||{})[d.dataset.bksec]=d.open; } },true);
 document.addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.id==="desk-q"){ const q=e.target.value.trim(); if(/badge\/[0-9a-f]{16,40}/i.test(q)||/^I\d{3,}$/i.test(q)){ e.preventDefault(); deskCheck(q); } } });
