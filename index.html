@@ -591,7 +591,7 @@ async function generatePdf(){
   if(!S.pvAll){ try{ await loadPublic(); }catch(e){} }
   const pub=S.pvAll?draftPub():S.pub; if(!pub||!pub.sessions.length){ S.pdfErr=S.pvAll?"Le programme ne contient aucune session active et visible.":"Aucune session n'est encore publiée sur le programme public. Publiez les sessions (Constructeur > « Publier les sessions validées »), ou choisissez « Tout le programme, y compris non publié » puis relancez."; pdfProgress(""); return; }
   try{ pdfProgress("1/3 · Chargement du générateur de PDF…"); const pm=await getPdfMake(); pdfProgress("2/3 · Mise en page du programme ("+pub.sessions.length+" sessions)…");
-    const logos={white:await imgData("assets/logo-fap-blanc.png"),sym:await imgData("assets/logo-fap-symbole.png")};
+    const logos={white:await imgData("assets/logo-fap-blanc.png"),sym:await imgData("assets/logo-fap-symbole.png"),cnfap:await imgData("assets/logo-cnfap10.png"),fapb:await imgData("assets/logo-fap-bordeaux.png"),motif:await imgData("assets/pdf-motif.jpg"),photo:await imgData("assets/sheraton.jpg")};
     const bk=P.cleanBooklet((S.data&&S.data.congress&&S.data.congress.booklet)||{}), ids=bkImgIds(bk); let imgs={};
     if(ids.length){ pdfProgress("2/3 · Chargement des logos et photos…"); try{ imgs=await api.imgGet(ids); }catch(e){ imgs={}; } }
     const dd=buildPdfDoc(pub,logos,bk,imgs);
@@ -605,9 +605,10 @@ async function generatePdf(){
 function demoPdfOpen(admin){ const m=S.pdfMeta||((S.pub&&S.pub.congress&&S.pub.congress.pdf)||null); api.pdfGetDemo().then(b64=>{ if(!b64){ toast("PDF indisponible."); return; } const bin=atob(b64), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); window.open(URL.createObjectURL(new Blob([u],{type:"application/pdf"})),"_blank"); }); }
 /* Document pdfmake à la charte FAP : bleu FAP #0e87ce, bleu marine #0a6aa6, or #C9A45C, Roboto. */
 function buildPdfDoc(pub,logos,bk,imgs){
-  const c=pub.congress, FAP="#0e87ce", NAVY="#0a6aa6", GOLD="#C9A45C", INK="#14232f", MUTED="#566676", LINE="#d3e1ec", SOFT="#eef5fb";
-  const TC={lectures:"#0a72b3",posters:"#2e7d4f",panel:"#6b3fa0",workshop:"#0f7f80",symposium:"#a8833a",ceremony:"#0b3a5c",break:"#7d8799"};
-  const TT={lectures:"#dbecf8",posters:"#dcefe3",panel:"#ece3f7",workshop:"#d9f0f2",symposium:"#f7efdd",ceremony:"#d6e2ee",break:"#eef1f4"};
+  /* Charte de l'affiche du 10e CNFAP : bordeaux, rose poudré, gris */
+  const c=pub.congress, FAP="#7A1638", NAVY="#5C0F2A", GOLD="#C77D97", INK="#2B2326", MUTED="#6E6166", LINE="#EAD7DF", SOFT="#F8EEF2";
+  const TC={lectures:"#7A1638",posters:"#2F7A4F",panel:"#6A3D8F",workshop:"#13757A",symposium:"#A0772E",ceremony:"#4A2531",break:"#857479"};
+  const TT={lectures:"#F6E3EA",posters:"#E1F0E6",panel:"#ECE3F5",workshop:"#DDF0F0",symposium:"#F5ECDA",ceremony:"#EBDDE2",break:"#F1ECEE"};
   const rn=id=>(c.rooms.find(r=>r.id===id)||{}).name||"", d0=c.days[0], dN=c.days[c.days.length-1];
   const range=fmtDay(d0.date,{day:"numeric"})+(dN!==d0?"–"+fmtDay(dN.date,{day:"numeric",month:"long",year:"numeric"}):" "+fmtDay(d0.date,{month:"long",year:"numeric"}));
   const ri=id=>c.rooms.findIndex(r=>r.id===id);
@@ -618,7 +619,7 @@ function buildPdfDoc(pub,logos,bk,imgs){
   const who=p=>p?[{text:p.name,bold:true},p.institution?{text:"  "+p.institution,color:MUTED,fontSize:8}:""]:"";
   const grp=(l,arr)=>arr&&arr.length?{margin:[0,3,0,0],text:[{text:l.toUpperCase()+"  ",fontSize:7,bold:true,color:MUTED,characterSpacing:.6},...arr.flatMap((p,i)=>[i?{text:"  ·  ",color:LINE}:"",...who(p)])],fontSize:9}:null;
   const H1=(t,brk,orient)=>[Object.assign({text:t,fontSize:18,bold:true,color:NAVY,margin:[0,0,0,2]},brk?{pageBreak:"before"}:{},orient?{pageOrientation:orient}:{}),{canvas:[{type:"rect",x:0,y:0,w:60,h:3,color:GOLD}],margin:[0,0,0,10]}];
-  const dayBand=(d,i,extra)=>({table:{widths:["*"],body:[[{text:[{text:dayName(d,i).toUpperCase()+"   ",color:GOLD,bold:true,fontSize:10,characterSpacing:1},{text:fmtDay(d.date),color:"white",bold:true,fontSize:14},extra?{text:"   "+extra,color:"#dcefff",fontSize:9}:""],fillColor:NAVY,margin:[10,7,10,7]}]]},layout:"noBorders",margin:[0,0,0,10]});
+  const dayBand=(d,i,extra)=>({table:{widths:["*"],body:[[{text:[{text:dayName(d,i).toUpperCase()+"   ",color:GOLD,bold:true,fontSize:10,characterSpacing:1},{text:fmtDay(d.date),color:"white",bold:true,fontSize:14},extra?{text:"   "+extra,color:"#F3DCE5",fontSize:9}:""],fillColor:NAVY,margin:[10,7,10,7]}]]},layout:"noBorders",margin:[0,0,0,10]});
   /* --- Personnes : prénom + NOM sans titre, à partir de l'annuaire quand il est disponible --- */
   const PD={}; ((S.data&&S.data.persons)||[]).forEach(p=>PD[p.id]=p);
   const splitName=p=>{ const d=PD[p.id]; if(d&&d.lastName) return {first:d.firstName||"",last:d.lastName}; const n=String(p.name||"").replace(/^(Pr|Dr|Prof\.?|M\.|Mme|Mlle)\s+/i,"").trim().split(/\s+/); return {first:n.slice(0,-1).join(" "),last:n.slice(-1)[0]||""}; };
@@ -644,7 +645,7 @@ function buildPdfDoc(pub,logos,bk,imgs){
   const synopsis=c.days.map((d,di)=>{ const L=ses.filter(s=>s.day===d.date); if(!L.length) return [];
     const R=c.rooms, cuts=[...new Set(L.flatMap(s=>[P.toMin(s.start),P.toMin(s.end)]))].sort((a,b)=>a-b);
     const rows=[]; for(let i=0;i+1<cuts.length;i++) rows.push([cuts[i],cuts[i+1]]);
-    const X0=36, W=841.89-72, TCW=36, GAP=1.6, cw=(W-TCW)/R.length, Y0=54, BANDH=30, HY=Y0+BANDH+6, HH=18, GY=HY+HH+GAP, LEGY=lunchOf(c)?514:530, budget=LEGY-8-GY-rows.length*GAP;
+    const X0=36, W=841.89-72, TCW=36, GAP=1.6, cw=(W-TCW)/R.length, Y0=60, BANDH=30, HY=Y0+BANDH+6, HH=18, GY=HY+HH+GAP, LEGY=lunchOf(c)?514:530, budget=LEGY-8-GY-rows.length*GAP;
     const span=s=>{ const a=P.toMin(s.start), i0=rows.findIndex(([x])=>x===a); return {i0,rs:Math.max(1,rows.filter(([x,y])=>x>=a&&y<=P.toMin(s.end)).length)}; };
     /* intitulé complet, jamais tronqué : c'est la taille du texte qui s'adapte */
     const titleOf=s=>String(s.title||tyL(s))+(isLunch(s)&&lunchOf(c)?" · "+lunchText(c,true):"");
@@ -656,7 +657,7 @@ function buildPdfDoc(pub,logos,bk,imgs){
     const rh=rows.map((_,i)=>Math.max(need[i],dur[i]*lo)), ry=[]; rh.reduce((y,h,i)=>{ ry[i]=y; return y+h+GAP; },GY);
     const box=(x,y,w,h,fill,content,alignV)=>({absolutePosition:{x,y},table:{widths:[w],heights:[h],body:[[Object.assign({fillColor:fill},content)]]},layout:{hLineWidth:()=>0,vLineWidth:()=>0,paddingLeft:()=>0,paddingRight:()=>0,paddingTop:()=>0,paddingBottom:()=>0}});
     const out=[{text:"",pageBreak:"before",pageOrientation:"landscape"},
-      box(X0,Y0,W,BANDH,NAVY,{text:[{text:dayName(d,di).toUpperCase()+"   ",color:GOLD,bold:true,fontSize:10,characterSpacing:1},{text:fmtDay(d.date),color:"white",bold:true,fontSize:14},{text:"   Synopsis · "+L.filter(s=>s.type!=="break").length+" sessions",color:"#dcefff",fontSize:9}],margin:[10,7,10,0]}),
+      box(X0,Y0,W,BANDH,NAVY,{text:[{text:dayName(d,di).toUpperCase()+"   ",color:GOLD,bold:true,fontSize:10,characterSpacing:1},{text:fmtDay(d.date),color:"white",bold:true,fontSize:14},{text:"   Synopsis · "+L.filter(s=>s.type!=="break").length+" sessions",color:"#F3DCE5",fontSize:9}],margin:[10,7,10,0]}),
       ...R.map((r,j)=>box(X0+TCW+j*cw,HY,cw-GAP,HH,NAVY,{text:r.name,bold:true,color:"white",fontSize:8,alignment:"center",margin:[2,4.6,2,0],noWrap:false}))];
     /* lignes horaires */
     out.push({absolutePosition:{x:0,y:0},canvas:rows.map((_,i)=>({type:"line",x1:X0,y1:ry[i]-GAP/2,x2:X0+W,y2:ry[i]-GAP/2,lineWidth:.5,lineColor:"#e4edf4"}))});
@@ -699,15 +700,25 @@ function buildPdfDoc(pub,logos,bk,imgs){
   const participants=[...H1("Liste des participants",true),{text:plist.length+" intervenants, modérateurs et présentateurs de posters, par ordre alphabétique du nom (sans titre).",fontSize:8.5,color:MUTED,margin:[0,0,0,8]},partTable];
   /* --- Page de garde : haut patronage, logo FAP, intitulé, dates --- */
   const BK=bk||{}, IM=imgs||{}, PAT=(BK.patronage||[]).filter(x=>x.name||IM[x.img]), hasPat=PAT.length>0, PH=hasPat?178:0;
-  const patBlock=hasPat?[{absolutePosition:{x:36,y:24},stack:[{text:(BK.patronageLabel||"Sous le haut patronage de").toUpperCase(),alignment:"center",fontSize:9,bold:true,color:GOLD,characterSpacing:2,margin:[0,0,0,10]},
-      {columns:[{width:"*",text:""},...PAT.map(x=>({width:Math.min(200,Math.floor(500/PAT.length)),stack:[IM[x.img]?{image:IM[x.img],fit:[105,78],alignment:"center"}:{text:"",margin:[0,0,0,0]},{text:x.name,alignment:"center",fontSize:9,bold:true,color:NAVY,lineHeight:1.1,margin:[4,6,4,0]}]})),{width:"*",text:""}],columnGap:8}],width:523}]:[];
-  const cover=[...patBlock,{stack:[logos.white?{image:logos.white,width:hasPat?120:150,margin:[0,0,0,hasPat?20:34]}:{text:"FAP",fontSize:40,bold:true,color:"white"},
-      {text:"PROGRAMME SCIENTIFIQUE "+(isDefinitive(c,String(pub.generatedAt||"").slice(0,10))?"DÉFINITIF":"PROVISOIRE"),color:GOLD,bold:true,fontSize:11,characterSpacing:2},
-      {text:c.name,color:"white",bold:true,fontSize:hasPat?27:30,lineHeight:1.1,margin:[0,10,0,14]},
-      {canvas:[{type:"rect",x:0,y:0,w:90,h:4,color:GOLD}]},
-      {text:range,color:"white",fontSize:16,bold:true,margin:[0,16,0,2]},{text:[c.venue,c.city].filter(Boolean).join(", "),color:"#dcefff",fontSize:12.5},
-      {text:`${nSes} sessions · ${lectureItems} communications orales · ${posterItems} posters`,color:"#dcefff",fontSize:10.5,margin:[0,18,0,0]}],margin:[20,hasPat?PH+10:130,20,0]},
-    {absolutePosition:{x:56,y:752},stack:[{text:"Fédération Algérienne de Pharmacie",color:"white",bold:true,fontSize:13,margin:[0,0,0,4]},{text:"Version du "+fmtAt(pub.generatedAt)+(isDefinitive(c,String(pub.generatedAt||"").slice(0,10))?" · programme définitif":" · programme provisoire, susceptible d'évoluer jusqu'à la veille du congrès"),color:"#cfe6f7",fontSize:9}]}];
+  /* --- Page de garde (charte de l'affiche 10·CNFAP) : motif, logos, haut patronage, titre, lieu, dates, photo du Sheraton --- */
+  const PW=595.28, defi=isDefinitive(c,String(pub.generatedAt||"").slice(0,10)), venueTxt=[c.venue,c.city].filter(Boolean).join(", ");
+  const yTitle=hasPat?318:236;
+  const patBlock=hasPat?[{absolutePosition:{x:36,y:196},stack:[{text:(BK.patronageLabel||"Sous le haut patronage de").toUpperCase(),alignment:"center",fontSize:8.5,bold:true,color:MUTED,characterSpacing:1.6,margin:[0,0,0,8]},
+      {columns:[{width:"*",text:""},...PAT.map(x=>({width:Math.min(200,Math.floor(500/PAT.length)),stack:[IM[x.img]?{image:IM[x.img],fit:[90,58],alignment:"center"}:{text:""},{text:x.name,alignment:"center",fontSize:8.5,bold:true,color:NAVY,lineHeight:1.1,margin:[4,5,4,0]}]})),{width:"*",text:""}],columnGap:8}]}]:[];
+  const cover=[{text:""},
+    logos.motif?{absolutePosition:{x:0,y:0},image:"L_motif",width:PW}:{text:""},
+    logos.cnfap?{absolutePosition:{x:40,y:62},image:"L_cnfap",width:185}:{text:""},
+    logos.fapb?{absolutePosition:{x:PW-40-235,y:92},image:"L_fapb",width:235}:{text:""},
+    ...patBlock,
+    {absolutePosition:{x:40,y:yTitle},stack:[
+      {text:"PROGRAMME SCIENTIFIQUE"+(defi?"":" · PROVISOIRE"),alignment:"center",color:MUTED,bold:true,fontSize:12,characterSpacing:2.2},
+      {text:c.name,alignment:"center",color:FAP,bold:true,fontSize:c.name.length>50?24:28,lineHeight:1.08,margin:[0,10,0,12]},
+      {canvas:[{type:"line",x1:110,y1:0,x2:405,y2:0,lineWidth:1.2,lineColor:FAP}]},
+      venueTxt?{text:venueTxt,alignment:"center",color:FAP,bold:true,fontSize:c.venue&&c.venue.length>30?17:20,margin:[0,14,0,12]}:{text:"",margin:[0,10,0,0]},
+      {table:{widths:["*","auto","*"],body:[[{text:"",border:[false,false,false,false]},{text:range,color:"white",bold:true,fontSize:17,fillColor:FAP,margin:[22,7,22,7],border:[false,false,false,false]},{text:"",border:[false,false,false,false]}]]},layout:"noBorders"},
+      {text:`${nSes} sessions · ${lectureItems} communications orales · ${posterItems} posters`,alignment:"center",color:MUTED,fontSize:10,margin:[0,14,0,0]}],width:515},
+    logos.photo?{absolutePosition:{x:0,y:842-190},image:"L_photo",width:PW,height:190}:{text:""},
+    {absolutePosition:{x:40,y:842-190-22},text:"Version du "+fmtAt(pub.generatedAt)+(defi?"":" · programme provisoire, susceptible d'évoluer jusqu'à la veille du congrès"),alignment:"center",fontSize:8,color:MUTED,width:515}];
   /* --- Mot du président --- */
   const PR=BK.president||{}, prText=String(PR.text||"").trim();
   const president=PR.show!==false&&prText?[...H1(PR.heading||"Mot du Président",true,"portrait"),
@@ -730,11 +741,12 @@ function buildPdfDoc(pub,logos,bk,imgs){
     ...spTiers.map(({t,L})=>{ const W=523, gap=14, per=Math.max(1,Math.floor((W+gap)/(t.size+gap))), rowsT=[]; for(let i=0;i<L.length;i+=per) rowsT.push(L.slice(i,i+per));
       return {stack:[{columns:[{width:"*",canvas:[{type:"line",x1:0,y1:6,x2:200,y2:6,lineWidth:.6,lineColor:LINE}]},{width:"auto",text:t.name.toUpperCase(),fontSize:9.5+Math.min(4,t.size/60),bold:true,color:GOLD,characterSpacing:2,margin:[10,0,10,0]},{width:"*",canvas:[{type:"line",x1:0,y1:6,x2:200,y2:6,lineWidth:.6,lineColor:LINE}]}],margin:[0,4,0,10]},
         ...rowsT.map(row=>({columns:[{width:"*",text:""},...row.map(x=>({width:t.size,stack:[IM[x.img]?{image:IM[x.img],fit:[t.size,Math.round(t.size*.62)],alignment:"center"}:{text:x.name,alignment:"center",bold:true,color:NAVY,fontSize:Math.max(9,Math.min(16,t.size/9)),margin:[0,t.size*.2,0,t.size*.2]},IM[x.img]&&x.name?{text:x.name,alignment:"center",fontSize:7,color:MUTED,margin:[0,3,0,0]}:""]})),{width:"*",text:""}],columnGap:gap,margin:[0,0,0,12]}))],unbreakable:true,margin:[0,0,0,10]}; })]:[];
-  return {pageSize:"A4",pageMargins:[36,66,36,50],info:{title:c.name+" — Programme scientifique",author:"Fédération Algérienne de Pharmacie",subject:"Programme scientifique"},
+  return {images:Object.fromEntries(Object.entries(logos).filter(([k,v])=>v).map(([k,v])=>["L_"+k,v])),pageSize:"A4",pageMargins:[36,66,36,50],info:{title:c.name+" — Programme scientifique",author:"Fédération Algérienne de Pharmacie",subject:"Programme scientifique"},
     defaultStyle:{font:"Roboto",fontSize:9.5,color:INK,lineHeight:1.18},
-    background:(page,size)=>page===1?{canvas:[{type:"rect",x:0,y:0,w:size.width,h:size.height,color:FAP},...(PH?[{type:"rect",x:0,y:0,w:size.width,h:PH,color:"white"},{type:"rect",x:0,y:PH,w:size.width,h:4,color:GOLD}]:[]),{type:"rect",x:0,y:730,w:size.width,h:size.height-730,color:NAVY},{type:"rect",x:0,y:726,w:size.width,h:4,color:GOLD}]}:null,
-    header:(cur,total,size)=>cur===1?null:{stack:[{canvas:[{type:"rect",x:0,y:0,w:size.width,h:40,color:FAP},{type:"rect",x:0,y:40,w:size.width,h:2.5,color:GOLD}]},
-      {columns:[logos.white?{image:logos.white,height:24,width:66}:{text:"FAP",color:"white",bold:true},{text:c.short||c.name,color:"white",bold:true,fontSize:11,margin:[10,6,0,0]},{text:"PROGRAMME SCIENTIFIQUE",color:"white",fontSize:8,bold:true,characterSpacing:1.2,alignment:"right",margin:[0,8,0,0]}],margin:[36,-34,36,0]}]},
+    background:()=>null,
+    header:(cur,total,size)=>cur===1?null:{stack:[logos.motif?{image:"L_motif",cover:{width:size.width,height:16,valign:"center",align:"center"}}:{canvas:[{type:"rect",x:0,y:0,w:size.width,h:14,color:SOFT}]},
+      {columns:[logos.cnfap?{image:"L_cnfap",height:30,width:66}:{text:"10e CNFAP",color:FAP,bold:true},{text:"PROGRAMME SCIENTIFIQUE",color:MUTED,fontSize:8,bold:true,characterSpacing:1.4,alignment:"center",margin:[0,12,0,0]},logos.fapb?{image:"L_fapb",height:17,width:85,alignment:"right",margin:[0,7,0,0]}:{text:"FAP",color:FAP,bold:true,alignment:"right"}],margin:[36,5,36,0]},
+      {canvas:[{type:"line",x1:36,y1:4,x2:size.width-36,y2:4,lineWidth:1,lineColor:FAP}]}]},
     footer:(cur,total)=>cur===1?null:{columns:[{text:"Fédération Algérienne de Pharmacie · "+(c.short||c.name),fontSize:7.5,color:MUTED},{text:cur+" / "+total,alignment:"right",fontSize:8,bold:true,color:NAVY}],margin:[36,18,36,0]},
     content:[...cover,...president,...groups,...stats,...synopsis,...orals,...posters,...participants,{text:"Horaires indiqués à l'heure "+(c.city?"d'"+c.city:"locale")+" ("+(c.timezone||"")+").",fontSize:7.5,color:MUTED,margin:[0,14,0,0]},...sponsors]};
 }
@@ -878,7 +890,7 @@ function aProposals(){
   const L=(S.data.proposals||[]).filter(p=>!S.propFilter||p.status===S.propFilter), all=S.data.proposals||[], cnt=k=>all.filter(p=>p.status===k).length;
   const link=location.href.split("#")[0]+"#proposer";
   return `<div class="row"><div><span class="eyebrow">Présidents de section</span><h1 class="h1">Propositions de sessions</h1></div><span class="spacer"></span>
-     <label class="switch"><input type="checkbox" id="prop-open"${C().proposalsOpen!==false?" checked":""}> Formulaire ouvert</label></div>
+     <span class="small muted">Propositions reçues avant la fermeture du formulaire public (consultation et intégration au programme).</span></div>
    <div class="notice info row"><span>Lien à envoyer aux présidents de section :</span><b class="mono" style="overflow-wrap:anywhere">${esc(link)}</b><button class="btn ghost sm" data-act="copylink" data-v="${esc(link)}">Copier</button></div>
    <div class="kpis"><button class="kpi" data-act="propf" data-v=""><b>${all.length}</b><span>Propositions reçues</span></button><button class="kpi warn" data-act="propf" data-v="nouvelle"><b>${cnt("nouvelle")}</b><span>À traiter</span></button>
      <button class="kpi" data-act="propf" data-v="importee"><b>${cnt("importee")}</b><span>Importées au programme</span></button><button class="kpi" data-act="propf" data-v="refusee"><b>${cnt("refusee")}</b><span>Non retenues</span></button></div>
@@ -967,7 +979,7 @@ function placeNow(){
 setInterval(()=>{ if(isCongressNow()) { if(S.mode==="public"&&!$(".scrim")&&!(document.activeElement&&document.activeElement.id==="pq")) render(); else placeNow(); } },30000);
 
 /* ======================= Administration ======================= */
-const TABS=[["dash","Tableau de bord"],["builder","Constructeur"],["regs","Inscriptions"],["sessions","Sessions"],["people","Intervenants"],["symposia","Symposiums"],["peval","Évaluation posters"],["apercu","Aperçu & PDF"],["audit","Journal"],["config","Configuration"]];
+const TABS=[["dash","Tableau de bord"],["builder","Constructeur"],["regs","Inscriptions"],["sessions","Sessions"],["people","Intervenants"],["symposia","Symposiums"],["peval","Évaluation posters"],["attest","Attestations"],["proposals","Sessions proposées"],["apercu","Aperçu & PDF"],["audit","Journal"],["config","Configuration"]];
 function viewLogin(){
   return `<div class="wrap" style="max-width:460px"><div class="card head stack" style="text-align:center"><span class="mark" style="width:64px;height:64px;display:block;margin:0 auto 4px"></span><span class="eyebrow">Espace d'administration</span><h1 class="h1">Programme scientifique</h1>
     <p class="muted" style="margin:0">Accès réservé au comité d'organisation.</p>
@@ -976,11 +988,12 @@ function viewLogin(){
     <div><label class="lbl" for="lg-pw">Mot de passe</label><input class="in" id="lg-pw" type="password" autocomplete="current-password"></div>
     <div id="lg-err"></div><div class="row"><button class="btn" data-act="login">Se connecter</button></div></div></div>`;
 }
-function viewAdmin(){ if(S.tab==="proposals") S.tab="dash";
+const APP_VERSION="v24 · PDF charte affiche";
+function viewAdmin(){
   const nc=ISSUES.filter(i=>i.level==="critique").length;
   return `<div class="wrap admin"><nav class="rail" aria-label="Administration">${TABS.map(([k,l])=>`<button data-act="tab" data-v="${k}" aria-current="${S.tab===k}">${l}${k==="builder"&&nc?`<span class="badge">${nc}</span>`:""}${k==="proposals"&&newProps()?`<span class="badge" style="background:var(--royal)">${newProps()}</span>`:""}</button>`).join("")}
-    <div class="who">Connecté : <b>${esc(S.actor)}</b><br><button class="btn subtle sm" data-act="logout" style="padding-left:0">Déconnexion</button></div></nav>
-    <div class="stack" style="min-width:0">${({dash:aDash,builder:aBuilder,proposals:aProposals,regs:aRegs,sessions:aSessions,people:aPeople,symposia:aSymposia,audit:aAudit,config:aConfig,apercu:aApercu,peval:aPeval})[S.tab]()}</div></div>`;
+    <div class="who">Connecté : <b>${esc(S.actor)}</b><br><span class="tiny muted">Version de l'application : <b>${APP_VERSION}</b></span><br><button class="btn subtle sm" data-act="logout" style="padding-left:0">Déconnexion</button></div></nav>
+    <div class="stack" style="min-width:0">${({dash:aDash,builder:aBuilder,proposals:aProposals,regs:aRegs,sessions:aSessions,people:aPeople,symposia:aSymposia,audit:aAudit,config:aConfig,apercu:aApercu,peval:aPeval,attest:aAttest,proposals:aProposals})[S.tab]()}</div></div>`;
 }
 const sessionsAll=()=>(S.data.sessions||[]);
 const sessionsActive=()=>sessionsAll().filter(s=>!P.INACTIVE.includes(s.status));
@@ -1215,7 +1228,7 @@ async function bkUpload(input){
 
 /* ===================== Évaluation des posters (jury) ===================== */
 const EVAL_RULES=["Chaque poster est évalué sur place, devant son panneau, pendant la session.","Indiquez d'abord si le présentateur est <b>présent</b> ou <b>absent</b> à son poster.","Si présent : attribuez une <b>note sur 20</b> (quarts de point acceptés) en tenant compte de la qualité scientifique, de la clarté du poster et de la présentation orale / réponses aux questions.","Un poster absent ne reçoit pas de note et ne peut pas être primé.","Chaque saisie est enregistrée automatiquement ; vous pouvez la corriger tant que l'évaluation est ouverte."];
-const evalLink=(pid,tok)=>location.href.split("#")[0]+"#eval/"+pid+"."+tok;
+const evalLink=(pid,tok)=>(typeof appBase==="function"?appBase():location.origin+location.pathname)+"?evaluation="+pid+"."+tok;
 function viewEval(){
   const E=S.ev; if(S.evErr) return `<div class="wrap" style="max-width:760px;padding:30px 16px"><div class="card stack"><h1 class="h1" style="font-size:22px">Évaluation des posters</h1><div class="notice crit">${esc(S.evErr)}</div></div></div>`;
   if(!E) return `<div class="wrap" style="padding:40px 16px"><p class="muted">Chargement…</p></div>`;
@@ -1283,7 +1296,8 @@ function pevCsv(){
 const ATT_KINDS={participant:"Attestation de participation",orateur:"Attestation d'orateur",moderateur:"Attestation de modérateur",poster:"Attestation de communication affichée"};
 /* zone blanche du modèle (en points, page A4 paysage 842 × 596) où s'écrit le nom */
 const ATT_BOX={y0:299,y1:378,color:"#6B0F2E"};
-const attLink=(kind,id,tok)=>location.href.split("#")[0]+"#attest/"+kind+"."+id+"."+tok;
+const appBase=()=>location.origin+location.pathname.replace(/index\.html$/,"");
+const attLink=(kind,id,tok)=>appBase()+"?attestation="+kind+"."+id+"."+tok;
 async function attEnsure(kind,ids){ S.attTok=S.attTok||{}; const m=S.attTok[kind]=S.attTok[kind]||{}, need=ids.filter(id=>id&&!m[id]); if(!need.length) return m;
   for(let i=0;i<need.length;i+=500) Object.assign(m,await api.attestTokens(kind,need.slice(i,i+500))); return m; }
 async function loadAttest(h){ const m=h.match(/^attest\/(participant|orateur|moderateur|poster)\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]{6,40})$/); if(!m) return false;
@@ -1310,6 +1324,55 @@ async function attPdf(A){
   dd.content=[{absolutePosition:{x:90,y:top},table:{widths:[662],body:[[{stack:dd.content[0].stack,border:[false,false,false,false]}]]},layout:"noBorders"}];
   const fn=(ATT_KINDS[A.kind]+" "+A.name).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^A-Za-z0-9]+/g,"_").replace(/^_|_$/g,"")+".pdf";
   pm.createPdf(dd).download(fn);
+}
+
+/* ===================== Remise des attestations (admin) ===================== */
+function attList(kind){
+  const st={sessions:sessionsAll(),persons:(S.data&&S.data.persons)||[]};
+  if(kind==="participant") return regs().filter(r=>r.status!=="annulee").map(r=>{ try{ return Object.assign(P.attestInfo("participant",r.id,st,r),{id:r.id,email:r.email,present:!!r.checkedIn,cat:P.REG_TYPES[r.regType]||r.category||""}); }catch(e){ return null; } }).filter(Boolean);
+  const role={orateur:"Orateurs (tous)",moderateur:"Modérateur",poster:"Poster"}[kind];
+  return cmSpeakers(role).map(p=>{ try{ return Object.assign(P.attestInfo(kind,p.id,st),{id:p.id,email:p.email,present:null,cat:p.items.map(i=>P.codeOf(i.s)||"").filter(Boolean).join(", ")}); }catch(e){ return null; } }).filter(Boolean);
+}
+function aAttest(){
+  const k=S.atK||"participant", q=String(S.atQ||"").toLowerCase(), onlyPres=k==="participant"&&S.atP!==false;
+  const all=attList(k), L=all.filter(x=>(!onlyPres||x.present)&&(!q||(x.name+" "+x.email+" "+x.id+" "+x.extra).toLowerCase().includes(q)));
+  return `<div class="row" style="flex-wrap:wrap;gap:8px"><div><span class="eyebrow">Fin de congrès</span><h1 class="h1">Remise des attestations</h1></div></div>
+   <div class="seg" role="tablist">${Object.entries(ATT_KINDS).map(([kk,l])=>`<button type="button" data-act="atkind" data-v="${kk}" aria-pressed="${k===kk}">${esc(l.replace("Attestation ","").replace(/^de |^d'/,"").replace(/^./,m=>m.toUpperCase()))} <span class="tiny">(${attList(kk).length})</span></button>`).join("")}</div>
+   <div class="card stack" style="gap:10px">
+     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><input class="in" id="at-q" placeholder="Rechercher un nom, un e-mail, un n°…" value="${esc(S.atQ||"")}" style="max-width:320px">
+       ${k==="participant"?`<label class="switch"><input type="checkbox" id="at-p"${onlyPres?" checked":""}> Présents uniquement (pointés à l'accueil)</label>`:""}<span class="spacer"></span>
+       <span class="small muted">${L.length} attestation(s)</span>
+       <button class="btn ghost sm" data-act="atall"${L.length?"":" disabled"}>⤓ Tout télécharger (1 PDF à imprimer)</button>
+       <button class="btn sm" data-act="atmail"${L.length?"":" disabled"}>✉ Envoyer par e-mail à ces ${L.length} personne(s)</button></div>
+     <p class="tiny muted" style="margin:0">Chaque e-mail contient un lien personnel vers l'attestation (PDF A4 paysage). Vous pouvez aussi télécharger une attestation et la remettre ou l'imprimer directement.</p>
+     <div class="tw"><table><thead><tr><th>Nom (tel qu'imprimé)</th><th>${k==="participant"?"Inscription":"Sessions"}</th><th>E-mail</th><th></th></tr></thead><tbody>
+       ${L.slice(0,400).map(x=>`<tr><td><b>${esc(x.name)}</b>${x.extra?`<div class="tiny muted">${esc(x.extra)}</div>`:""}</td><td class="small">${esc(k==="participant"?x.id+" · "+x.cat+(x.present?" · présent":""):x.cat)}</td><td class="small">${x.email?esc(x.email):`<span style="color:#b4141f">sans e-mail</span>`}</td>
+         <td style="white-space:nowrap"><button class="btn subtle sm" data-act="atdl" data-v="${esc(x.id)}">⤓ PDF</button><button class="btn subtle sm" data-act="atlink" data-v="${esc(x.id)}">Lien</button>${x.email?`<button class="btn subtle sm" data-act="atone" data-v="${esc(x.id)}">✉</button>`:""}</td></tr>`).join("")}
+       ${L.length>400?`<tr><td colspan="4" class="small muted">… ${L.length-400} autre(s) : affinez la recherche.</td></tr>`:""}${!L.length?`<tr><td colspan="4" class="small muted">Aucune attestation pour ce choix.</td></tr>`:""}</tbody></table></div></div>`;
+}
+async function attPdfMany(kind,list){
+  const pm=await getPdfMake(), bg=await imgData("assets/attestation-"+kind+".jpg"); if(!bg) throw new Error("Modèle d'attestation introuvable (assets/attestation-"+kind+".jpg).");
+  const H=ATT_BOX.y1-ATT_BOX.y0, content=[];
+  list.forEach((A,i)=>{ const nfs=A.name.length>40?22:A.name.length>30?25:28, ex=A.extra?(A.extra.length>140?9:A.extra.length>80?10:11):0, top=ATT_BOX.y0+Math.max(2,(H-nfs*1.15-(ex?ex*1.25*Math.ceil(A.extra.length/(ex>10?95:110))+4:0))/2);
+    content.push(Object.assign({absolutePosition:{x:90,y:top},table:{widths:[662],body:[[{stack:[{text:A.name,fontSize:nfs,bold:true,color:ATT_BOX.color,alignment:"center"},A.extra?{text:A.extra,fontSize:ex,italics:true,color:"#3b2a30",alignment:"center",margin:[0,4,0,0]}:""]}]]},layout:"noBorders"}));
+    if(i<list.length-1) content.push({text:"",pageBreak:"after"}); });
+  const dd={pageSize:"A4",pageOrientation:"landscape",pageMargins:[0,0,0,0],images:{bg},background:()=>({image:"bg",width:841.89,height:595.28}),content,info:{title:ATT_KINDS[kind],author:"Fédération Algérienne de Pharmacie"}};
+  return pm.createPdf(dd);
+}
+async function atAct(a,v){
+  const k=S.atK||"participant";
+  if(a==="atkind"){ S.atK=v; S.atQ=""; render(); return; }
+  const all=attList(k), x=all.find(y=>y.id===v);
+  if(a==="atdl"&&x){ try{ (await attPdfMany(k,[x])).download((ATT_KINDS[k]+" "+x.name).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^A-Za-z0-9]+/g,"_")+".pdf"); }catch(e){ toast(e.message,7000); } return; }
+  if(a==="atlink"&&x){ try{ const m=await attEnsure(k,[x.id]), lk=attLink(k,x.id,m[x.id]); try{ await navigator.clipboard.writeText(lk); toast("Lien copié : "+lk,7000); }catch(_){ prompt("Lien de l'attestation :",lk); } }catch(e){ toast(e.message,7000); } return; }
+  const onlyPres=k==="participant"&&S.atP!==false, q=String(S.atQ||"").toLowerCase(), L=all.filter(y=>(!onlyPres||y.present)&&(!q||(y.name+" "+y.email+" "+y.id+" "+y.extra).toLowerCase().includes(q)));
+  if(a==="atall"){ if(!L.length) return; toast("Génération de "+L.length+" attestation(s)…"); try{ (await attPdfMany(k,L)).download(ATT_KINDS[k].normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^A-Za-z0-9]+/g,"_")+"_"+L.length+".pdf"); }catch(e){ toast(e.message,7000); } return; }
+  if(a==="atmail"||a==="atone"){ const tplK={participant:"attPart",orateur:"attOrat",moderateur:"attMod",poster:"attPoster"}[k], T=CM_TPL[tplK], m=cmState();
+    m.tpl=tplK; m.subject=T.subject; m.body=T.body;
+    if(a==="atone"||k==="participant"){ m.mode=k==="participant"?"individuel":"intervenants"; }
+    if(k==="participant"){ m.mode="individuel"; m.ids=(a==="atone"?[v]:L.map(y=>y.id)); }
+    else if(a==="atone"){ m.mode="libre"; m.free=x.email; } else { m.mode="intervenants"; m.role=T.role; }
+    S.tab="regs"; S.rgTab="comm"; render(); window.scrollTo(0,0); return; }
 }
 
 function aConfig(){
@@ -1676,6 +1739,7 @@ document.addEventListener("click",async e=>{
   if(/^(rgtab|cm[a-z]+)$/.test(a)) return regComm(a,v);
   if(/^bk[a-z]+$/.test(a)) return bkAct(a,v,t);
   if(a==="simnow"){ const tm=$("#sim-time").value||"10:00"; S.simNow={day:$("#sim-day").value,min:P.toMin(tm)}; S.pubDay=S.simNow.day; render(); return; }
+  if(/^at(kind|dl|link|all|mail|one)$/.test(a)) return atAct(a,v);
   if(a==="attpdf"){ const b=t; b.disabled=true; b.textContent="Génération…"; try{ await attPdf(S.att); }catch(e){ toast(e.message,7000); } b.disabled=false; b.textContent="⤓ Télécharger l'attestation (PDF)"; return; }
   if(a==="attopen"){ const L=cmRecipients(), r=L[0], k=(CM_TPL[cmState().tpl]||{}).att; if(!r||!k) return; try{ const m=await attEnsure(k,[r.id]); window.open(attLink(k,r.id,m[r.id]),"_blank"); }catch(e){ toast(e.message); } return; }
   if(a==="republishall"){ const ids=sessionsAll().filter(s=>s.status==="valide"||s.status==="modifie").map(s=>s.id); if(!ids.length) return toast("Aucune session validée ou modifiée à publier.");
@@ -2308,6 +2372,7 @@ async function scanBadge(){
   if(!LIVE) await api._boot();
   const h=(location.hash||"").replace("#","");
   if(h==="admin") S.mode="admin"; if(h==="proposer") S.mode="public"; if(h==="inscription") S.mode="inscription";
+  { const q=new URLSearchParams(location.search); if(q.get("attestation")) await loadAttest("attest/"+q.get("attestation").trim()); else if(q.get("evaluation")) await loadEval("eval/"+q.get("evaluation").trim()); }
   if(/^eval\//.test(h)) await loadEval(h);
   if(/^attest\//.test(h)) await loadAttest(h);
   if(/^badge\/[0-9a-f]{16,40}$/i.test(h)){ S.mode="badge"; api.getBadge(h.slice(6).toLowerCase()).then(b=>{ S.badge=b; render(); }).catch(e=>{ S.badgeErr=e.message; render(); }); }
@@ -2327,6 +2392,7 @@ document.addEventListener("input",e=>{ const t=e.target;
   if(t.dataset&&t.dataset.bk&&t.type!=="checkbox"){ bkSet(bkState(),t.dataset.bk,t.type==="number"?(+t.value||0):t.value); if(!S.bkDirty){ S.bkDirty=true; } }
   if(t.id==="cm-subj"||t.id==="cm-body"){ cmState()[t.id==="cm-subj"?"subject":"body"]=t.value; S.cmLast=t.id; cmRefreshPrev(); }
   if(t.id==="cm-test") cmState().test=t.value;
+  if(t.id==="at-q"){ S.atQ=t.value; clearTimeout(window.__atq); window.__atq=setTimeout(()=>cmRedraw("at-q"),250); }
   if(t.id==="cm-pq"){ cmState().pq=t.value; clearTimeout(window.__cmq); window.__cmq=setTimeout(()=>cmRedraw("cm-pq"),200); }
   if(t.id==="cm-free"){ cmState().free=t.value; clearTimeout(window.__cmf); window.__cmf=setTimeout(()=>cmRedraw("cm-free"),500); }
   if(t.id==="desk-q"){ S.deskQ=t.value; clearTimeout(window.__dq); window.__dq=setTimeout(()=>{ const pos=t.selectionStart; render(); const n=$("#desk-q"); if(n){ n.focus(); n.setSelectionRange(pos,pos); } },200); } });
@@ -2341,6 +2407,7 @@ document.addEventListener("change",e=>{ const t=e.target;
   if(t.dataset&&t.dataset.evscore){ const k=t.dataset.evscore, v=t.value; if(v!==""&&!(+v>=0&&+v<=20)){ toast("Note entre 0 et 20."); return; } evSave(k,{present:true,score:v===""?null:+v}); }
   if(t.dataset&&t.dataset.evcom){ evSave(t.dataset.evcom,{comment:t.value}); }
   if(t.id==="pev-f"){ S.pevF=t.value; render(); }
+  if(t.id==="at-p"){ S.atP=t.checked; render(); }
   if(t.id==="pev-open"){ (async()=>{ const c=clone(C()); c.posterEvalOpen=t.checked; try{ await api.saveCongress(c); await reload(); render(); toast(t.checked?"Évaluation ouverte : les évaluateurs peuvent saisir leurs notes.":"Évaluation clôturée : les notes sont figées.",5000); }catch(e){ toast(e.message); } })(); }
   if(t.id==="cm-tpl"){ const m=cmState(), T=CM_TPL[t.value]; if(T){ const cur=CM_TPL[m.tpl]; if(cur&&(m.subject!==cur.subject||m.body!==cur.body)&&!confirm("Remplacer l'objet et le texte actuels par ce modèle ?")){ t.value=m.tpl; return; } m.tpl=t.value; m.subject=T.subject; m.body=T.body; if(T.mode){ m.mode=T.mode; m.role=T.role||""; if(m.role==="Évaluateur"&&!S.pevL){ S.pevL={}; api.evalLinks().then(x=>{ S.pevL=x; render(); }).catch(()=>{}); } } else if(T.preset&&m.mode==="intervenants") m.mode="groupe";
       if(T.preset&&m.mode==="groupe") m.f=Object.assign({types:[],lunch:"",pay:"",pres:"",src:"",cancel:false},T.preset); render(); } }

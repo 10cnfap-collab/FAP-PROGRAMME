@@ -3,7 +3,7 @@
    · Pages : réseau d'abord, cache en secours. Fichiers statiques : cache puis mise à jour en arrière-plan.
    · Les appels /api (POST) ne passent jamais par le cache : le programme hors ligne est conservé par la page elle-même.
    Changer VERSION à chaque mise à jour importante force le renouvellement du cache. */
-const VERSION = 'fapprog-v21';
+const VERSION = 'fapprog-v24';
 const SHELL = ['/', '/config.js', '/lib/programme.js', '/manifest.webmanifest',
   '/assets/logo-fap-symbole.png', '/assets/logo-fap-blanc.png',
   '/assets/app/icon-192.png', '/assets/app/icon-512.png', '/assets/app/apple-touch-icon.png', '/assets/app/favicon-32.png'];
@@ -34,7 +34,12 @@ self.addEventListener('fetch', e => {
       .catch(() => caches.match('/').then(r => r || caches.match(req))));
     return;
   }
-  // Fichiers statiques : réponse immédiate depuis le cache, mise à jour en arrière-plan
+  // Scripts et configuration : réseau d'abord (jamais d'ancienne version après une mise à jour), cache si hors ligne
+  if (/\.(js|webmanifest)$/.test(url.pathname)) {
+    e.respondWith(caches.open(VERSION).then(c => fetch(req).then(res => { if (res && res.ok) c.put(req, res.clone()); return res; }).catch(() => c.match(req, { ignoreSearch: true }))));
+    return;
+  }
+  // Images et autres fichiers statiques : cache puis mise à jour en arrière-plan
   e.respondWith(caches.open(VERSION).then(async c => {
     const hit = await c.match(req, { ignoreSearch: true });
     const net = fetch(req).then(res => { if (res && res.ok) c.put(req, res.clone()); return res; }).catch(() => hit);
