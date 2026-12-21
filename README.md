@@ -82,6 +82,8 @@ Le programme public est accessible sans connexion à l'adresse du site. Le lien 
 ## v9 — Programme en PDF et tarifs
 - Bouton « Programme PDF » sur le programme public : document A4 de tout le programme publié (page de garde, journées, salles, modérateurs, communications, index des intervenants). Le navigateur propose « Enregistrer en PDF ».
 - Visibilité : Administration > Configuration > « Programme complet en PDF » > « Bouton visible par le public ». Masqué, il reste visible pour les administrateurs connectés.
+- v26 : une attestation par communication (orateur : par conférence ; poster : par poster ; modérateur : par session), regroupées dans un seul e-mail par personne ; signature électronique (signataire réglable) + QR code renvoyant à une page de vérification (nom, titre, session du programme en ligne, lien ?session=…).
+- v25 : attestations orateur et communication affichée : nom + titre de la communication (sans référence de résumé) ; motif d'échec d'envoi des e-mails affiché en clair.
 - v24 : numéro de version affiché dans l'admin (sous « Connecté »).
 - v23 : motif du PDF sans les croix (+).
 - v22 : PDF aux couleurs de l'affiche 10·CNFAP (bordeaux, motif, logos, photo du Sheraton) ; rubrique admin « Attestations » (téléchargement individuel ou groupé, lien, envoi par e-mail) ; liens d'attestation et d'évaluation en ?attestation=… (robustes dans les messageries) ; onglet « Sessions proposées » rétabli ; service worker : scripts toujours rechargés depuis le réseau.
