@@ -82,6 +82,8 @@ Le programme public est accessible sans connexion à l'adresse du site. Le lien 
 ## v9 — Programme en PDF et tarifs
 - Bouton « Programme PDF » sur le programme public : document A4 de tout le programme publié (page de garde, journées, salles, modérateurs, communications, index des intervenants). Le navigateur propose « Enregistrer en PDF ».
 - Visibilité : Administration > Configuration > « Programme complet en PDF » > « Bouton visible par le public ». Masqué, il reste visible pour les administrateurs connectés.
+- v28 : Communication — filtres « Résultats du jury » pour les présentateurs de posters (présence, note minimale, n premiers), liste des destinataires avec colonnes Poster / Présence / Note / Rang, variables {presence_poster} {note_poster} {rang_poster}, modèle « Posters · résultat du jury ».
+- v27 : attestations — ligne des co-auteurs (petite taille) sous le nom, tirée du champ Auteurs des résumés (cache) ; mention imprimée « Président de la FAP : » et croix (+) retirées des modèles, remplacées par la signature électronique ; sessions passées grisées (avant la ligne rouge).
 - v26 : une attestation par communication (orateur : par conférence ; poster : par poster ; modérateur : par session), regroupées dans un seul e-mail par personne ; signature électronique (signataire réglable) + QR code renvoyant à une page de vérification (nom, titre, session du programme en ligne, lien ?session=…).
 - v25 : attestations orateur et communication affichée : nom + titre de la communication (sans référence de résumé) ; motif d'échec d'envoi des e-mails affiché en clair.
 - v24 : numéro de version affiché dans l'admin (sous « Connecté »).

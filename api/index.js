@@ -19,7 +19,7 @@ const { Redis } = require('@upstash/redis');
 const PROG = require('../lib/programme.js');
 
 const NS = process.env.DB_PREFIX || 'prog10';
-const K = { pdfMeta: `${NS}:pdf:meta`, pdfData: `${NS}:pdf:data`, congress: `${NS}:congress`, sessions: `${NS}:sessions`, persons: `${NS}:persons`, proposals: `${NS}:proposals`, regs: `${NS}:registrations`, mails: `${NS}:mails`, peval: `${NS}:peval`, imgs: `${NS}:imgs`, audit: `${NS}:audit`, seq: `${NS}:seq:` };
+const K = { pdfMeta: `${NS}:pdf:meta`, pdfData: `${NS}:pdf:data`, congress: `${NS}:congress`, sessions: `${NS}:sessions`, persons: `${NS}:persons`, proposals: `${NS}:proposals`, regs: `${NS}:registrations`, mails: `${NS}:mails`, coauth: `${NS}:coauth`, peval: `${NS}:peval`, imgs: `${NS}:imgs`, audit: `${NS}:audit`, seq: `${NS}:seq:` };
 class UserError extends Error {}
 const fail = m => { throw new UserError(m); };
 
@@ -146,6 +146,15 @@ const evalToken = pid => sign('peval:' + pid).slice(0, 22);
 function evalCheck(pid, t) { pid = String(pid || ''); t = String(t || ''); const a = Buffer.from(evalToken(pid)), b = Buffer.from(t);
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(pid) || a.length !== b.length || !crypto.timingSafeEqual(a, b)) fail('Lien d\'évaluation invalide. Utilisez le lien reçu par e-mail.'); return pid; }
 async function evalData(pid) { const [C, S, P] = await Promise.all([store.getCongress(), store.sessions(), store.persons()]); return { C: PROG.fixVenue(C || PROG.defaultCongress()), S: S || [], P: P || [] }; }
+/* Auteurs des résumés (pour la ligne « Co-auteurs » des attestations) : lus dans la plateforme des résumés, mis en cache */
+async function absAuthors(refs) {
+  const L = [...new Set((refs || []).map(r => String(r || '').toUpperCase().trim()).filter(r => /^[A-Z0-9-]{3,40}$/.test(r)))].slice(0, 600); if (!L.length) return {};
+  const o = {}; const v = await db().hmget(K.coauth, ...L); L.forEach((r, i) => { const x = Array.isArray(v) ? v[i] : (v && v[r]); if (x != null) o[r] = String(x); });
+  const miss = L.filter(r => !(r in o));
+  for (let i = 0; i < miss.length; i += 60) { let res = []; try { res = await abstractsCall('programmeLookup', miss.slice(i, i + 60)); } catch (e) { break; }
+    const put = {}; (res || []).forEach(a => { if (a && a.ref) { o[a.ref] = a.found ? String(a.auteurs || '') : ''; put[a.ref] = o[a.ref]; } }); if (Object.keys(put).length) await db().hset(K.coauth, put); }
+  return o;
+}
 const attToken = (k, id) => sign('att:' + k + ':' + id).slice(0, 22);
 async function attCongress() { const C = PROG.fixVenue(await store.getCongress() || PROG.defaultCongress()); return { congress: { name: C.name, short: C.short, venue: [C.venue, C.city].filter(Boolean).join(', ') }, sign: C.attestSign || { on: true, name: 'Pr Selka Mohammed Adil', role: 'Président de la Fédération Algérienne de Pharmacie' } }; }
 async function evalGrades() { const raw = await db().hgetall(K.peval) || {}; const o = hObj(raw), out = []; Object.keys(o).forEach(k => { const [sid, poid, pid] = k.split('|'); let v = o[k]; try { v = typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return; } out.push(Object.assign({ sid, poid, pid }, v)); }); return out; }
@@ -224,7 +233,9 @@ const PUBLIC = {
   attestGet: async (ctx, kind, id, t) => { await rateLimit(ctx.ip, 'att', 200, 600); kind = String(kind || ''); id = String(id || '');
     const a = Buffer.from(attToken(kind, id)), b = Buffer.from(String(t || '')); if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || a.length !== b.length || !crypto.timingSafeEqual(a, b)) fail('Lien d\'attestation invalide.');
     if (kind === 'participant') return Object.assign(PROG.attestInfo(kind, id, {}, await store.getReg(id)), await attCongress());
-    const [S, P, C] = await Promise.all([store.sessions(), store.persons(), store.getCongress()]); return Object.assign(PROG.attestInfo(kind, id, { sessions: S || [], persons: P || [], congress: C || PROG.defaultCongress() }), await attCongress()); },
+    const [S, P, C] = await Promise.all([store.sessions(), store.persons(), store.getCongress()]); const info = PROG.attestInfo(kind, id, { sessions: S || [], persons: P || [], congress: C || PROG.defaultCongress() });
+    if (info.ref) { try { const A = await absAuthors([info.ref]); info.coauthors = PROG.coauthorLine(A[info.ref], info.last, info.first); } catch (e) {} }
+    return Object.assign(info, await attCongress()); },
   evalGet: async (ctx, pid, t) => { await rateLimit(ctx.ip, 'evg', 300, 600); evalCheck(pid, t); const { C, S, P } = await evalData(); const v = PROG.evalView(C, S, P, pid);
     const mine = (await evalGrades()).filter(g => g.pid === pid), g = {}; mine.forEach(x => g[x.sid + '|' + x.poid] = { present: x.present, score: x.score, comment: x.comment || '', at: x.at }); v.grades = g; return v; },
   evalSave: async (ctx, pid, t, sid, poid, grade) => { await rateLimit(ctx.ip, 'evs', 1500, 600); evalCheck(pid, t); const { C, S, P } = await evalData();
@@ -272,6 +283,7 @@ const ADMIN = {
   deleteReg: (a, id) => svc.deleteReg(a, id),
   resendBadge: async (a, id, ctx) => { const r = await store.getReg(id); if (!r) fail('Inscription introuvable.'); const C = (await store.getCongress()) || PROG.defaultCongress(); const ok = await mailBadge(ctx, r, PROG.badgeView(r, C)); if (!ok) fail('Envoi impossible : vérifiez la liaison avec la plateforme des résumés (ABSTRACTS_URL, ABSTRACTS_LINK_KEY) et la configuration e-mail de celle-ci.'); return true; },
   evalResults: () => evalGrades(),
+  attestAuthors: (a, refs) => absAuthors(refs),
   attestTokens: (a, kind, ids) => { if (!PROG.ATTEST[kind]) fail('Type d\'attestation inconnu.'); const o = {}; (Array.isArray(ids) ? ids : []).slice(0, 3000).forEach(id => { id = String(id); if (/^[A-Za-z0-9_-]{1,64}$/.test(id)) o[id] = attToken(kind, id); }); return o; },
   evalLinks: async () => { const S = await store.sessions() || [], o = {}; S.filter(s => s.type === 'posters').forEach(s => (s.evaluators || []).forEach(pid => o[pid] = evalToken(pid))); return o; },
   evalReset: async (a, sid, poid, pid) => { await db().hdel(K.peval, [sid, poid, pid].join('|')); return true; },

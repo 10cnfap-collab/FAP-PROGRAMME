@@ -149,7 +149,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .ev.crit{border-color:var(--crit);box-shadow:inset 3px 0 0 var(--crit)}
 .ev.dim{opacity:.45}
 .ev.drag{opacity:.85;z-index:9;box-shadow:0 10px 24px rgba(10,74,120,.25);pointer-events:none}
-.ev.past{opacity:.55}
+.ev.past,.band.past{filter:grayscale(1);opacity:.45;background:#eceaea !important;border-color:#d6d3d3 !important}
 .ev.now{outline:2.5px solid #e11d2a;outline-offset:1px}
 .k-posters{--accent:var(--c-posters);--tint:var(--t-posters)} .k-lectures{--accent:var(--c-lectures);--tint:var(--t-lectures)} .k-panel{--accent:var(--c-panel);--tint:var(--t-panel)} .k-workshop{--accent:var(--c-workshop);--tint:var(--t-workshop)}
 .k-symposium{--accent:var(--c-symposium);--tint:var(--t-symposium)} .k-break{--accent:var(--c-break);--tint:var(--t-break)} .k-ceremony{--accent:var(--c-ceremony);--tint:var(--t-ceremony)}
@@ -244,7 +244,7 @@ tr.clk{cursor:pointer} tr.clk:hover td{background:var(--grid)}
 .pitem:hover{border-color:var(--accent)}
 .pitem .tm{font-family:var(--f-mono);font-size:13px}
 .pitem h3{font-family:var(--f-display);font-size:17px;font-weight:600;margin:2px 0 4px;line-height:1.25}
-.pitem.past{opacity:.55} .pitem.now{outline:2.5px solid #e11d2a}
+.pitem.past{filter:grayscale(1);opacity:.45;background:#f1efef} .pitem.now{outline:2.5px solid #e11d2a}
 .livepill{display:inline-flex;align-items:center;gap:6px;background:var(--teal);color:#fff;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:600}
 .livepill::before{content:"";width:7px;height:7px;border-radius:50%;background:#fff;animation:pulse 1.6s infinite}
 @keyframes pulse{50%{opacity:.25}}
@@ -315,7 +315,7 @@ tr.clk{cursor:pointer} tr.clk:hover td{background:var(--grid)}
 .lunchbox .lb-ico{font-size:26px;line-height:1}.lunchbox .lb-h{font-weight:800;color:#c4141f;text-transform:uppercase;letter-spacing:.05em;font-size:13px;margin-bottom:4px}
 .lunchbox .lb-row{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;font-size:14px;margin-top:3px}.lunchbox .lb-t{background:#e11d2a;color:#fff;font-weight:800;border-radius:8px;padding:2px 9px;font-family:var(--f-mono);font-size:14.5px;white-space:nowrap}
 .att-prev{position:relative;container-type:inline-size;border-radius:10px;overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.12)}.att-prev img{display:block;width:100%}
-.att-name{position:absolute;left:10%;right:10%;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;color:#6B0F2E}.att-name i{font-size:1.4cqw;color:#3b2a30;margin-top:.4cqw}
+.att-name{position:absolute;left:10%;right:10%;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;color:#6B0F2E}.att-name i{font-size:1.4cqw;color:#3b2a30;margin-top:.4cqw}.att-name small{font-size:1.05cqw;color:#6E6166;margin-top:.15cqw}
 .att-ok{border:2px solid #15803d;background:#f0fbf4;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}.att-ok-h{font-weight:800;color:#15803d;font-size:18px}
 .att-tab{border-collapse:collapse;width:100%;font-size:14px}.att-tab th{text-align:left;color:var(--muted);font-weight:600;padding:5px 10px 5px 0;width:170px;vertical-align:top;font-size:12.5px}.att-tab td{padding:5px 0;border-bottom:1px solid #dcefe3}
 .feetable{width:100%;border-collapse:collapse}.feetable th,.feetable td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}.feetable th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}.feetable td:not(:first-child),.feetable th:not(:first-child){text-align:right}
@@ -436,9 +436,11 @@ if(LIVE){
   api.pdfDelete=async()=>{ ls.set("pdfmeta",null); ls.set("pdfdata",null); return true; };
   api.pdfGetDemo=async()=>ls.get("pdfdata");
   const _gp=api.getPublic; api.getPublic=async()=>{ const d=await _gp(); const m=ls.get("pdfmeta"); d.congress.pdf=d.congress.pdfPublic&&m?{at:m.at,size:m.size}:null; return d; };
+  api.attestAuthors=async refs=>{ const o={}; (refs||[]).forEach((r,i)=>o[r]=i%2?"":"Auteur Principal¹, Haddad S.², Benali M.¹ et Ouali K.³"); return o; };
   api.attestTokens=async(kind,ids)=>{ const o={}; (ids||[]).forEach(id=>o[id]="demo"+kind+String(id).toLowerCase()); return o; };
   api.attestGet=async(kind,id,t)=>{ if(t!=="demo"+kind+String(id).toLowerCase()) throw new Error("Lien d'attestation invalide."); const st=await api.getState(); const c=st.congress;
-    return Object.assign(P.attestInfo(kind,id,st,kind==="participant"?(st.registrations||ls.get("regs")||[]).find(r=>r.id===id):null),{congress:{name:c.name,short:c.short}}); };
+    const info=P.attestInfo(kind,id,st,kind==="participant"?(st.registrations||ls.get("regs")||[]).find(r=>r.id===id):null); if(info.ref) info.coauthors=P.coauthorLine((await api.attestAuthors([info.ref]))[info.ref],info.last,info.first);
+    return Object.assign(info,{congress:{name:c.name,short:c.short}}); };
   api.evalLinks=async()=>{ const o={}; (await api.getState()).sessions.filter(s=>s.type==="posters").forEach(s=>(s.evaluators||[]).forEach(pid=>o[pid]="demo"+pid.toLowerCase()+"tok")); return o; };
   api.evalGet=async(pid,t)=>{ if(t!=="demo"+String(pid).toLowerCase()+"tok") throw new Error("Lien d'évaluation invalide. Utilisez le lien reçu par e-mail."); const st=await api.getState(), v=P.evalView(st.congress,st.sessions,st.persons,pid), g={}; Object.entries(ls.get("peval")||{}).forEach(([k,x])=>{ const [sid,poid,p]=k.split("|"); if(p===pid) g[sid+"|"+poid]=x; }); v.grades=g; return v; };
   api.evalSave=async(pid,t,sid,poid,grade)=>{ const st=await api.getState(); if(st.congress.posterEvalOpen===false) throw new Error("L'évaluation des posters est clôturée."); const s=st.sessions.find(x=>x.id===sid&&(x.evaluators||[]).includes(pid)); if(!s) throw new Error("Vous n'êtes pas évaluateur de cette session."); const g=Object.assign(P.cleanGrade(grade),{at:new Date().toISOString()}), m=ls.get("peval")||{}; m[sid+"|"+poid+"|"+pid]=g; ls.set("peval",m); return g; };
@@ -945,7 +947,7 @@ function timeGrid(o){
   const t0=P.toMin(c.dayStart||"08:30"), t1=P.toMin(c.dayEnd||"20:30"), H=(t1-t0);
   const y=m=>`calc(var(--ppm) * ${m-t0})`, h=m=>`calc(var(--ppm) * ${m})`;
   const times=[]; for(let m=Math.ceil((t0+1)/30)*30;m<t1;m+=30) times.push(m);
-  const bands=o.sessions.filter(s=>s.allRooms).map(s=>`<div class="band" data-act="${o.mode==="public"?"psession":"edit"}" data-v="${esc(s.id)}" style="top:${y(P.toMin(s.start))};height:calc(${h(P.toMin(s.end)-P.toMin(s.start))} - 2px);left:4px;width:calc(${o.rooms.length*100}% - 8px)">${esc(s.title||"Pause")} · <span class="mono">${esc(s.start)}–${esc(s.end)}</span>${isLunch(s)&&lunchOf(C())?` · <span style="font-weight:600">🍽 ${esc(lunchText(C(),true))}</span>`:""}${o.mode==="admin"&&!s.visible?" · masqué":""}</div>`).join("");
+  const bands=o.sessions.filter(s=>s.allRooms).map(s=>`<div class="band ${o.mode==="public"?liveState(s):""}" data-act="${o.mode==="public"?"psession":"edit"}" data-v="${esc(s.id)}" style="top:${y(P.toMin(s.start))};height:calc(${h(P.toMin(s.end)-P.toMin(s.start))} - 2px);left:4px;width:calc(${o.rooms.length*100}% - 8px)">${esc(s.title||"Pause")} · <span class="mono">${esc(s.start)}–${esc(s.end)}</span>${isLunch(s)&&lunchOf(C())?` · <span style="font-weight:600">🍽 ${esc(lunchText(C(),true))}</span>`:""}${o.mode==="admin"&&!s.visible?" · masqué":""}</div>`).join("");
   const cols=o.rooms.map((r,ri)=>{
     const closed=(o.blocks||[]).filter(b=>b.day===o.day&&b.rooms.includes(r.id)).map(b=>`<div class="blk-closed" style="top:${y(P.toMin(b.from))};height:${h(P.toMin(b.to)-P.toMin(b.from))}">Salle fermée<br>${esc(b.label)}</div>`).join("");
     const ev=o.sessions.filter(s=>!s.allRooms&&s.roomId===r.id).map(s=>evBlock(s,o.mode,y,h)).join("");
@@ -957,7 +959,7 @@ function timeGrid(o){
     <div class="nowline" id="nowline" hidden></div></div></div>`;
 }
 function evBlock(s,mode,y,h){
-  const D=P.dur(s), short=D<35, c=mode==="admin"?crit(s.id):[], al=mode==="admin"?(BYS[s.id]||[]).filter(i=>i.level==="alerte"):[], L=liveState(s);
+  const D=P.dur(s), short=D<35, c=mode==="admin"?crit(s.id):[], al=mode==="admin"?(BYS[s.id]||[]).filter(i=>i.level==="alerte"):[], L=mode==="public"?liveState(s):"";
   const title=s.title?esc(s.title):`<span class="t missing">Titre manquant</span>`;
   const dim=mode==="admin"&&(S.filt.status&&s.status!==S.filt.status||S.filt.type&&s.type!==S.filt.type);
   const people=mode==="public"?personsOfSnap(s).filter(x=>x.role!=="Modérateur").slice(0,2).map(x=>x.p.name).join(" · "):"";
@@ -990,7 +992,7 @@ function viewLogin(){
     <div><label class="lbl" for="lg-pw">Mot de passe</label><input class="in" id="lg-pw" type="password" autocomplete="current-password"></div>
     <div id="lg-err"></div><div class="row"><button class="btn" data-act="login">Se connecter</button></div></div></div>`;
 }
-const APP_VERSION="v26";
+const APP_VERSION="v28";
 function viewAdmin(){
   const nc=ISSUES.filter(i=>i.level==="critique").length;
   return `<div class="wrap admin"><nav class="rail" aria-label="Administration">${TABS.map(([k,l])=>`<button data-act="tab" data-v="${k}" aria-current="${S.tab===k}">${l}${k==="builder"&&nc?`<span class="badge">${nc}</span>`:""}${k==="proposals"&&newProps()?`<span class="badge" style="background:var(--royal)">${newProps()}</span>`:""}</button>`).join("")}
@@ -1298,7 +1300,7 @@ function pevCsv(){
 /* ===================== Attestations (participation, orateur, modérateur, communication affichée) ===================== */
 const ATT_KINDS={participant:"Attestation de participation",orateur:"Attestation d'orateur",moderateur:"Attestation de modérateur",poster:"Attestation de communication affichée"};
 /* zone blanche du modèle (en points, page A4 paysage 842 × 596) où s'écrit le nom ; zone de signature sous « Président de la FAP : » */
-const ATT_BOX={y0:299,y1:378,color:"#6B0F2E"}, ATT_SIGN={y:463};
+const ATT_BOX={y0:297,y1:380,color:"#6B0F2E"}, ATT_SIGN={y:444};
 const ATT_SIGN_DEF={on:true,name:"Pr Selka Mohammed Adil",role:"Président de la Fédération Algérienne de Pharmacie"};
 const appBase=()=>location.origin+location.pathname.replace(/index\.html$/,"");
 const attLink=(kind,id,tok)=>appBase()+"?attestation="+kind+"."+id+"."+tok;
@@ -1314,24 +1316,29 @@ function viewAttest(){
   return `<div class="wrap" style="max-width:980px;padding:18px 14px 60px"><div class="stack" style="gap:12px">
     <div class="att-ok"><div class="att-ok-h">✓ Attestation authentique</div><div class="small">Délivrée par la Fédération Algérienne de Pharmacie — ${esc(A.congress.name||"")}${A.congress.venue?", "+esc(A.congress.venue):""}. Les informations ci-dessous proviennent du programme officiel en ligne.</div>
       <table class="att-tab"><tr><th>Document</th><td>${esc(ATT_KINDS[A.kind])}</td></tr><tr><th>Bénéficiaire</th><td><b>${esc(A.name)}</b></td></tr>
+      ${A.coauthors?`<tr><th>Co-auteurs</th><td>${esc(A.coauthors.replace(/^Co-auteurs? : /,""))}</td></tr>`:""}
       ${A.extra?`<tr><th>Communication</th><td>${esc(A.extra)}</td></tr>`:""}
       ${se?`<tr><th>Session</th><td>${esc(se.code?se.code+" · ":"")}${esc(se.title||"")}<div class="tiny muted">${esc(fmtDay(se.day,{weekday:"long",day:"numeric",month:"long",year:"numeric"}))} · ${esc(se.start)}–${esc(se.end)}${se.room?" · "+esc(se.room):""}</div></td></tr>`:""}
       ${A.ref?`<tr><th>Inscription</th><td class="mono">${esc(A.ref)}</td></tr>`:""}
       <tr><th>Code de vérification</th><td class="mono"><b>${esc(attCode(A.tok))}</b></td></tr></table>
       <div class="row" style="gap:8px;flex-wrap:wrap">${A.sid?`<a class="btn ghost sm" href="${esc(appBase()+"?session="+encodeURIComponent(A.sid))}">Voir cette session dans le programme en ligne</a>`:`<a class="btn ghost sm" href="${esc(appBase())}">Voir le programme en ligne</a>`}<button class="btn sm" data-act="attpdf">⤓ Télécharger l'attestation (PDF)</button></div></div>
     <div class="att-prev"><img src="assets/attestation-${esc(A.kind)}.jpg" alt="${esc(ATT_KINDS[A.kind])}">
-      <div class="att-name" style="top:${(ATT_BOX.y0/595.8*100).toFixed(2)}%;height:${((ATT_BOX.y1-ATT_BOX.y0)/595.8*100).toFixed(2)}%"><b style="font-size:${fs}cqw">${esc(A.name)}</b>${A.extra?`<i>${esc(A.extra)}</i>`:""}</div></div>
+      <div class="att-name" style="top:${(ATT_BOX.y0/595.8*100).toFixed(2)}%;height:${((ATT_BOX.y1-ATT_BOX.y0)/595.8*100).toFixed(2)}%"><b style="font-size:${fs}cqw">${esc(A.name)}</b>${A.coauthors?`<small>${esc(A.coauthors)}</small>`:""}${A.extra?`<i>${esc(A.extra)}</i>`:""}</div></div>
     <p class="tiny muted">Le PDF est généré dans votre navigateur, au format A4 paysage, prêt à imprimer. Son QR code renvoie à cette page de vérification.</p></div></div>`;
 }
 /* Pages d'attestation (une par élément) : nom, titre de la communication, signature électronique + QR code de vérification */
 function attPage(A,sign){
-  const H=ATT_BOX.y1-ATT_BOX.y0, nfs=A.name.length>40?22:A.name.length>30?25:28, ex=A.extra?(A.extra.length>140?9:A.extra.length>80?10:11):0;
-  const top=ATT_BOX.y0+Math.max(2,(H-nfs*1.15-(ex?ex*1.25*Math.ceil(A.extra.length/(ex>10?95:110))+4:0))/2);
-  const out=[{absolutePosition:{x:90,y:top},table:{widths:[662],body:[[{stack:[{text:A.name,fontSize:nfs,bold:true,color:ATT_BOX.color,alignment:"center"},A.extra?{text:A.extra,fontSize:ex,italics:true,color:"#3b2a30",alignment:"center",margin:[0,4,0,0]}:""]}]]},layout:"noBorders"}];
+  /* nom (1er auteur), ligne des co-auteurs en petit, puis titre de la communication — tailles réduites si le texte est long */
+  const H=ATT_BOX.y1-ATT_BOX.y0, co=A.coauthors||"";
+  let nfs=A.name.length>40?22:A.name.length>30?25:28, ex=A.extra?(A.extra.length>140?9:A.extra.length>80?10:11):0, cf=co?(co.length>150?7:co.length>100?7.5:8.5):0;
+  const hOf=()=>nfs*1.15+(cf?cf*1.25*Math.ceil(co.length/(662/(cf*.5)))+2:0)+(ex?ex*1.25*Math.ceil(A.extra.length/(662/(ex*.5)))+4:0);
+  while(hOf()>H&&nfs>18){ nfs-=1; ex=Math.max(8,ex-.4); cf=cf?Math.max(6.5,cf-.25):0; }
+  const top=ATT_BOX.y0+Math.max(1,(H-hOf())/2);
+  const out=[{absolutePosition:{x:90,y:top},table:{widths:[662],body:[[{stack:[{text:A.name,fontSize:nfs,bold:true,color:ATT_BOX.color,alignment:"center"},co?{text:co,fontSize:cf,color:"#6E6166",alignment:"center",margin:[0,1,0,0]}:"",A.extra?{text:A.extra,fontSize:ex,italics:true,color:"#3b2a30",alignment:"center",margin:[0,3,0,0]}:""]}]]},layout:"noBorders"}];
   if(sign&&sign.on!==false&&A.link){
-    out.push({absolutePosition:{x:300,y:ATT_SIGN.y},table:{widths:[426],body:[[{stack:[{text:"Signé électroniquement par",fontSize:7,color:"#6E6166",alignment:"right"},{text:sign.name,fontSize:10.5,bold:true,color:ATT_BOX.color,alignment:"right"},{text:sign.role,fontSize:7,color:"#6E6166",alignment:"right"},
+    out.push({absolutePosition:{x:300,y:ATT_SIGN.y},table:{widths:[426],body:[[{stack:[{text:"Le Président de la FAP — signé électroniquement",fontSize:7.5,color:"#6E6166",alignment:"right"},{text:sign.name,fontSize:12,bold:true,color:ATT_BOX.color,alignment:"right"},{text:sign.role,fontSize:7,color:"#6E6166",alignment:"right"},
       {text:[{text:"Vérification : scannez le QR code · code ",color:"#6E6166"},{text:attCode(A.tok),bold:true,color:ATT_BOX.color}],fontSize:7,alignment:"right",margin:[0,3,0,0]},{text:A.date?"Délivrée le "+A.date:"",fontSize:6.5,color:"#8a7d82",alignment:"right"}]}]]},layout:"noBorders"});
-    out.push({absolutePosition:{x:734,y:ATT_SIGN.y-3},qr:A.link,fit:66,foreground:"#5C0F2A",eccLevel:"M"});
+    out.push({absolutePosition:{x:734,y:ATT_SIGN.y},qr:A.link,fit:72,foreground:"#5C0F2A",eccLevel:"M"});
   }
   return out;
 }
@@ -1374,7 +1381,8 @@ async function atAct(a,v){
   if(a==="atkind"){ S.atK=v; S.atQ=""; render(); return; }
   if(a==="atsignsave"){ const c=clone(C()); c.attestSign={on:$("#as-on").checked,name:$("#as-name").value,role:$("#as-role").value}; S.atSignOpen=true; try{ await api.saveCongress(c); await reload(); render(); toast("Signature enregistrée."); }catch(e){ toast(e.message); } return; }
   const all=attList(k), x=all.find(y=>y.id===v), sg=attSign(), today=new Date().toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"});
-  const withLinks=async L=>{ const m=await attEnsure(k,L.map(y=>y.id)); return L.map(y=>Object.assign({},y,{tok:m[y.id],link:attLink(k,y.id,m[y.id]),date:today})); };
+  const withLinks=async L=>{ const m=await attEnsure(k,L.map(y=>y.id)); let A={}; const refs=L.map(y=>y.ref).filter(Boolean); if(refs.length){ try{ A=await api.attestAuthors(refs); }catch(e){ A={}; } }
+    return L.map(y=>Object.assign({},y,{tok:m[y.id],link:attLink(k,y.id,m[y.id]),date:today,coauthors:y.ref?P.coauthorLine(A[y.ref],y.last,y.first):""})); };
   if(a==="atdl"&&x){ try{ const [A]=await withLinks([x]); (await attDoc(k,[A],sg)).download(attFile(k,x.name)); }catch(e){ toast(e.message,7000); } return; }
   if(a==="atlink"&&x){ try{ const [A]=await withLinks([x]); try{ await navigator.clipboard.writeText(A.link); toast("Lien copié : "+A.link,7000); }catch(_){ prompt("Lien de l'attestation :",A.link); } }catch(e){ toast(e.message,7000); } return; }
   const onlyPres=k==="participant"&&S.atP!==false, q=String(S.atQ||"").toLowerCase(), L=all.filter(y=>(!onlyPres||y.present)&&(!q||(y.name+" "+y.email+" "+y.id+" "+y.extra).toLowerCase().includes(q)));
@@ -2177,9 +2185,10 @@ const CM_TPL={
   attOrat:{label:"Attestation d'orateur",att:"orateur",mode:"intervenants",role:"Orateurs (tous)",subject:"Votre attestation d'orateur – {congres_court}",body:"Bonjour {salutation},\n\nLe comité d'organisation vous remercie vivement pour votre intervention au {congres}.\n\n{sessions}\n\nVos attestations d'orateur (une par communication) sont disponibles à ce(s) lien(s) personnel(s) (PDF, prêt à imprimer) :\n{lien_attestation}\n\nBien cordialement,"},
   attMod:{label:"Attestation de modérateur",att:"moderateur",mode:"intervenants",role:"Modérateur",subject:"Votre attestation de modérateur – {congres_court}",body:"Bonjour {salutation},\n\nMerci d'avoir modéré :\n\n{sessions}\n\nVotre attestation de modérateur (une par session modérée) est disponible à ce(s) lien(s) personnel(s) (PDF, prêt à imprimer) :\n{lien_attestation}\n\nBien cordialement,"},
   attPoster:{label:"Attestation de communication affichée",att:"poster",mode:"intervenants",role:"Poster",subject:"Votre attestation de communication affichée – {congres_court}",body:"Bonjour {salutation},\n\nMerci pour votre communication affichée au {congres}.\n\nVotre attestation (une par communication affichée) est disponible à ce(s) lien(s) personnel(s) (PDF, prêt à imprimer) :\n{lien_attestation}\n\nBien cordialement,"},
+  posterRes:{label:"Posters · résultat du jury",mode:"intervenants",role:"Poster",subject:"Résultat de l'évaluation de votre poster – {congres_court}",body:"Bonjour {salutation},\n\nMerci pour votre communication affichée au {congres}.\n\n{sessions}\n\nRésultat de l'évaluation par le jury :\n• présence au poster : {presence_poster}\n• note moyenne : {note_poster}\n• classement : {rang_poster}\n\nBien cordialement,"},
   merci:{label:"Remerciement après le congrès",preset:{pres:"oui"},subject:"Merci pour votre participation au {congres_court}",body:"Bonjour {salutation},\n\nMerci d'avoir participé au {congres}. Votre présence a contribué à la réussite de cette édition.\n\nAu plaisir de vous retrouver lors de nos prochains rendez-vous,"}
 };
-const CM_VARS=[["lien_attestation","Lien personnel de l'attestation (selon le modèle choisi)"],["lien_evaluation","Lien personnel d'évaluation des posters"],["modalites_evaluation","Modalités d'évaluation des posters"],["sessions","Sessions de l'intervenant (détail)"],["role","Rôle (modérateur…)"],["session_titre","Titre de sa session"],["session_date","Date de sa session"],["session_heure","Horaire de sa session"],["session_salle","Salle de sa session"],["salutation","Dr Rania ZENNAKI (ou « Madame, Monsieur »)"],["civilite","Dr / Pr"],["prenom","Prénom"],["nom","NOM"],["numero","N° d'inscription"],["categorie","Catégorie d'inscription"],["profession","Profession"],["etablissement","Établissement"],["tarif","Tarif"],["montant","Montant"],["reste","Reste à payer"],["statut_paiement","réglé / à régler / gratuit"],["formule","Avec / sans déjeuner"],["badge","Lien du badge"],["reference","Réf. du résumé"],["titre_resume","Titre du résumé"],["congres","Nom du congrès"],["congres_court","Nom court"],["dates","Dates"],["lieu","Lieu"],["programme","Lien du programme"],["modalites","Modalités de paiement"]];
+const CM_VARS=[["presence_poster","Présence au poster (jury)"],["note_poster","Note moyenne du jury /20"],["rang_poster","Rang au classement des posters"],["lien_attestation","Lien personnel de l'attestation (selon le modèle choisi)"],["lien_evaluation","Lien personnel d'évaluation des posters"],["modalites_evaluation","Modalités d'évaluation des posters"],["sessions","Sessions de l'intervenant (détail)"],["role","Rôle (modérateur…)"],["session_titre","Titre de sa session"],["session_date","Date de sa session"],["session_heure","Horaire de sa session"],["session_salle","Salle de sa session"],["salutation","Dr Rania ZENNAKI (ou « Madame, Monsieur »)"],["civilite","Dr / Pr"],["prenom","Prénom"],["nom","NOM"],["numero","N° d'inscription"],["categorie","Catégorie d'inscription"],["profession","Profession"],["etablissement","Établissement"],["tarif","Tarif"],["montant","Montant"],["reste","Reste à payer"],["statut_paiement","réglé / à régler / gratuit"],["formule","Avec / sans déjeuner"],["badge","Lien du badge"],["reference","Réf. du résumé"],["titre_resume","Titre du résumé"],["congres","Nom du congrès"],["congres_court","Nom court"],["dates","Dates"],["lieu","Lieu"],["programme","Lien du programme"],["modalites","Modalités de paiement"]];
 const CM_ROLES=["Orateurs (tous)","Évaluateur","Modérateur","Orateur","Panéliste","Animateur","Formateur","Intervenant","Orateur (symposium)","Poster"];
 /* Intervenants du programme (modérateurs, orateurs…) avec leurs sessions */
 function cmSpeakers(role){
@@ -2190,8 +2199,17 @@ function cmSpeakers(role){
     if(!o.items.some(i=>i.s.id===s.id&&i.role===x.role)) o.items.push({s,role:x.role}); }));
   return Object.values(m).sort((a,b)=>(a.lastName||"").localeCompare(b.lastName||"","fr"));
 }
-function cmSesLine(s){ const D=P.dur(s), L=s.lectures||[]; let det="";
-  if(s.type==="posters") det=`\n   ${(s.posters||[]).length} poster(s) à évaluer`;
+/* Résultats du jury des posters, par poster et par présentateur (moyenne, présence, rang) */
+function posterResults(){
+  const R=S.pevR||[], rows=[];
+  sessionsAll().filter(s=>s.type==="posters"&&s.status!=="annule"&&s.status!=="archive").forEach(s=>(s.posters||[]).forEach(p=>{ const G=R.filter(g=>g.sid===s.id&&g.poid===p.id), sc=G.filter(g=>g.present===true&&g.score!=null).map(g=>+g.score);
+    rows.push({s,p,pid:p.presenterId,avg:sc.length?sc.reduce((a,b)=>a+b,0)/sc.length:null,n:sc.length,pres:G.some(g=>g.present===true),abs:G.some(g=>g.present===false)&&!G.some(g=>g.present===true)}); }));
+  rows.sort((a,b)=>(b.avg??-1)-(a.avg??-1)); let rk=0,last=null; rows.forEach((r,i)=>{ if(r.avg==null){ r.rank=null; return; } if(r.avg!==last){ rk=i+1; last=r.avg; } r.rank=rk; });
+  const byP={}; rows.forEach(r=>{ if(r.pid) (byP[r.pid]=byP[r.pid]||[]).push(r); }); return {rows,byP,total:rows.filter(r=>r.avg!=null).length};
+}
+const prStatus=r=>r.pres?"présent":r.abs?"absent":"non évalué";
+function cmSesLine(s,role,pid){ const D=P.dur(s), L=s.lectures||[]; let det="";
+  if(s.type==="posters") det=role==="Poster"?(s.posters||[]).filter(p=>p.presenterId===pid).map(p=>`\n   Votre poster : ${p.board?p.board+" · ":""}${p.title||""}`).join(""):`\n   ${(s.posters||[]).length} poster(s) à évaluer`;
   if(s.type==="lectures"&&L.length){ const ds=[...new Set(L.map(l=>+l.duration||0))]; det=`\n   ${L.length} communication(s) de ${ds.join("/")} min${+s.discussion?" + "+s.discussion+" min de discussion":""}`; }
   const cd=s.code||P.codeOf(s); return `• ${cd?cd+" — ":""}${s.title||P.TYPES[s.type].label}\n   ${fmtDay(s.day,{weekday:"long",day:"numeric",month:"long"})}, ${s.start}–${s.end} (${D} min) · ${s.allRooms?"toutes salles":roomName(s.roomId)}${det}`; }
 function cmState(){ if(!S.cm) S.cm={mode:"groupe",role:"Modérateur",f:{types:[],lunch:"",pay:"",pres:"",src:"",cancel:false},ids:[],free:"",tpl:"libre",subject:CM_TPL.libre.subject,body:CM_TPL.libre.body,test:(()=>{ try{ return localStorage.getItem("fapprog.cmtest")||""; }catch(_){ return ""; } })(),pq:"",run:null,hist:null}; return S.cm; }
@@ -2206,15 +2224,16 @@ function cmVars(r){
   const dates=d.length?fmtDay(d[0].date,{day:"numeric"})+(d.length>1?"–"+fmtDay(d[d.length-1].date,{day:"numeric",month:"long",year:"numeric"}):""):"";
   if(r&&r.kind==="person"){ const it=r.items||[], s0=(it[0]||{}).s, full=[r.title,r.firstName,r.lastName].filter(Boolean).join(" ");
     return { salutation:full||"Madame, Monsieur", civilite:r.title||"", prenom:r.firstName||"", nom:r.lastName||"", etablissement:r.institution||"", role:[...new Set(it.map(i=>i.role.toLowerCase()))].join(", "),
+      ...(()=>{ const L=(posterResults().byP[r.id]||[]); return {presence_poster:L.map(prStatus).join(" / "), note_poster:L.map(x=>x.avg!=null?x.avg.toFixed(2).replace(".",",")+"/20":"—").join(" / "), rang_poster:L.map(x=>x.rank?x.rank+"e sur "+posterResults().total:"—").join(" / ")}; })(),
       lien_attestation:cmAttLink(r), lien_evaluation:it.some(i=>i.role==="Évaluateur")&&S.pevL&&S.pevL[r.id]?evalLink(r.id,S.pevL[r.id]):"", modalites_evaluation:EVAL_RULES.map((x,k)=>(k+1)+". "+x.replace(/<[^>]+>/g,"")).join("\n"),
-      sessions:it.map(i=>cmSesLine(i.s)+(it.some(j=>j.role!==i.role)?"\n   Rôle : "+i.role.toLowerCase():"")).join("\n\n"), session_titre:s0?(s0.title||""):"", session_date:s0?fmtDay(s0.day,{weekday:"long",day:"numeric",month:"long"}):"", session_heure:s0?s0.start+"–"+s0.end:"", session_salle:s0?(s0.allRooms?"toutes salles":roomName(s0.roomId)):"",
+      sessions:it.map(i=>cmSesLine(i.s,i.role,r.id)+(it.some(j=>j.role!==i.role)?"\n   Rôle : "+i.role.toLowerCase():"")).join("\n\n"), session_titre:s0?(s0.title||""):"", session_date:s0?fmtDay(s0.day,{weekday:"long",day:"numeric",month:"long"}):"", session_heure:s0?s0.start+"–"+s0.end:"", session_salle:s0?(s0.allRooms?"toutes salles":roomName(s0.roomId)):"",
       numero:"", categorie:"", profession:"", tarif:"", montant:"", reste:"", statut_paiement:"", formule:"", badge:"", reference:"", titre_resume:"",
       congres:c.name||"", congres_court:c.short||"", dates, lieu:[c.venue,c.city].filter(Boolean).join(", "), programme:base+"#programme", modalites:R0.payInfo||"" }; }
   const reg=!!(r&&r.id), full=reg?regName(r):"";
   return { salutation:full||"Madame, Monsieur", civilite:reg?r.title||"":"", prenom:reg?r.firstName||"":"", nom:reg?r.lastName||"":"", numero:reg?r.id:"", categorie:reg?(P.REG_TYPES[r.regType]||""):"", profession:reg?r.category||"":"", etablissement:reg?r.institution||"":"",
     tarif:reg?r.tarifLabel||"":"", montant:reg?money(r.amount,cur):"", reste:reg?(+r.amount>0&&!r.paid?money(r.amount,cur):"rien (réglé)"):"", statut_paiement:reg?(!(+r.amount>0)?"inscription gratuite":r.paid?"réglé":"à régler ("+money(r.amount,cur)+")"):"",
     formule:reg?(r.lunch?"avec déjeuner (J1 + J2)":"sans déjeuner"):"", badge:reg&&r.token?base+"#badge/"+r.token:"", reference:reg?r.abstractRef||"":"", titre_resume:reg?r.abstractTitle||"":"",
-    congres:c.name||"", congres_court:c.short||"", dates, lieu:[c.venue,c.city].filter(Boolean).join(", "), programme:base+"#programme", modalites:R0.payInfo||"", lien_attestation:cmAttLink(r), lien_evaluation:"", modalites_evaluation:"", sessions:"", role:"", session_titre:"", session_date:"", session_heure:"", session_salle:"" };
+    congres:c.name||"", congres_court:c.short||"", dates, lieu:[c.venue,c.city].filter(Boolean).join(", "), programme:base+"#programme", modalites:R0.payInfo||"", presence_poster:"", note_poster:"", rang_poster:"", lien_attestation:cmAttLink(r), lien_evaluation:"", modalites_evaluation:"", sessions:"", role:"", session_titre:"", session_date:"", session_heure:"", session_salle:"" };
 }
 const cmFill=(tpl,r)=>String(tpl||"").replace(/\{([a-z_]+)\}/g,(m,k)=>{ const v=cmVars(r); return k in v?v[k]:m; }).replace(/[ \t]+\n/g,"\n");
 const cmEmailOk=e=>/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e||"").trim());
@@ -2222,7 +2241,9 @@ function cmRecipients(){
   const m=cmState(), seen=new Set(), out=[], add=(r)=>{ const e=String(r.email||"").trim().toLowerCase(); if(!cmEmailOk(e)||seen.has(e)) return; seen.add(e); out.push(r.id?r:{email:e}); };
   if(m.mode==="groupe"){ const f=m.f; regs().filter(r=>(f.cancel||r.status!=="annulee")&&(!f.types.length||f.types.includes(r.regType))&&(!f.lunch||(f.lunch==="oui")===!!r.lunch)
       &&(!f.pay||(f.pay==="du"?(+r.amount>0&&!r.paid):f.pay==="paye"?(+r.amount>0&&r.paid):!(+r.amount>0)))&&(!f.pres||(f.pres==="oui")===!!r.checkedIn)&&(!f.src||(f.src==="sur_place")===(r.source==="sur_place"))).forEach(add); }
-  if(m.mode==="intervenants") cmSpeakers(m.role||"").filter(p=>!m.onlyPids||m.onlyPids.includes(p.id)).forEach(add);
+  if(m.mode==="intervenants"){ let L=cmSpeakers(m.role||"").filter(p=>!m.onlyPids||m.onlyPids.includes(p.id));
+    if(m.role==="Poster"&&(m.pf||m.pmin!==""&&m.pmin!=null||m.ptop)){ const PR=posterResults().byP; L=L.filter(p=>(PR[p.id]||[]).some(r=>(!m.pf||(m.pf==="present"?r.pres:m.pf==="absent"?r.abs:(!r.pres&&!r.abs)))&&(m.pmin===""||m.pmin==null||(r.avg!=null&&r.avg>=+m.pmin))&&(!m.ptop||(r.rank!=null&&r.rank<=+m.ptop)))); }
+    L.forEach(add); }
   if(m.mode==="individuel") m.ids.forEach(id=>{ const r=regs().find(x=>x.id===id); if(r) add(r); });
   if(m.mode==="libre") String(m.free||"").split(/[\s,;]+/).filter(Boolean).forEach(e=>{ const r=regs().find(x=>String(x.email||"").toLowerCase()===e.toLowerCase()&&x.status!=="annulee"); add(r||{email:e}); });
   return out;
@@ -2251,6 +2272,12 @@ function aRegComm(){
     :m.mode==="intervenants"?(()=>{ if(m.role==="Évaluateur"&&!S.pevL){ S.pevL={}; api.evalLinks().then(x=>{ S.pevL=x; if(S.rgTab==="comm") render(); }).catch(()=>{}); } const all=cmSpeakers(m.role||""), noMail=all.filter(x=>!cmEmailOk(x.email)); return `<div class="stack" style="gap:8px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><label class="lbl" for="cm-role" style="margin:0">Rôle dans le programme</label><select class="sel" id="cm-role" style="width:auto"><option value="">Tous les intervenants</option>${CM_ROLES.map(r=>`<option value="${esc(r)}"${m.role===r?" selected":""}>${esc(r==="Modérateur"?"Modérateurs":r==="Orateur"?"Orateurs (sessions)":r==="Évaluateur"?"Évaluateurs posters (jury)":r)}</option>`).join("")}</select></div>
       ${m.onlyPids?`<div class="notice info small">Limité à ${m.onlyPids.length} personne(s) choisie(s) dans « Attestations ». <button class="btn subtle sm" data-act="cmallp">Afficher tous les intervenants</button></div>`:""}
       <span class="tiny muted">Destinataires tirés du programme (sessions actives). La variable {sessions} liste pour chacun ses sessions : titre, jour, horaire, salle, temps de parole.</span>
+      ${m.role==="Poster"?(()=>{ if(!S.pevR&&!S.pevLoading){ S.pevLoading=true; api.evalResults().then(x=>{ S.pevR=x; S.pevLoading=false; render(); }).catch(()=>{ S.pevLoading=false; }); }
+        return `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;background:var(--soft);padding:8px 10px;border-radius:10px"><b class="small" style="align-self:center">Résultats du jury :</b>
+          <div><label class="lbl" for="cm-pf">Présence</label><select class="sel" id="cm-pf" style="width:auto">${[["","Tous"],["present","Présents"],["absent","Absents"],["none","Non évalués"]].map(([v,l])=>`<option value="${v}"${(m.pf||"")===v?" selected":""}>${l}</option>`).join("")}</select></div>
+          <div><label class="lbl" for="cm-pmin">Note moyenne ≥</label><input class="in mono" type="number" min="0" max="20" step="0.25" id="cm-pmin" value="${esc(m.pmin??"")}" style="width:90px"></div>
+          <div><label class="lbl" for="cm-ptop">Classement : les</label><input class="in mono" type="number" min="1" step="1" id="cm-ptop" value="${esc(m.ptop||"")}" style="width:80px" placeholder="tous"></div><span class="small" style="padding-bottom:9px">premiers</span>
+          ${S.pevR?"":`<span class="tiny muted">chargement des notes…</span>`}</div>`; })():""}
       ${noMail.length?`<div class="notice warn small">${noMail.length} intervenant(s) sans adresse e-mail valide dans l'annuaire, non contacté(s) : ${esc(noMail.slice(0,10).map(x=>[x.title,x.firstName,x.lastName].filter(Boolean).join(" ")).join(", "))}${noMail.length>10?"…":""}</div>`:""}</div>`; })()
     :m.mode==="individuel"?`<div class="stack" style="gap:8px"><input class="in" id="cm-pq" placeholder="Chercher un participant : nom, n°, e-mail, référence…" value="${esc(m.pq||"")}" autocomplete="off">
       ${found.length?`<div class="cm-found">${found.map(r=>`<button class="btn subtle sm" data-act="cmadd" data-v="${esc(r.id)}">+ ${esc(r.id)} · ${esc(regName(r))} <span class="tiny muted">${esc(r.email)}</span></button>`).join("")}</div>`:q.length>=2?`<span class="tiny muted">Aucun participant trouvé.</span>`:""}
@@ -2266,7 +2293,10 @@ function aRegComm(){
     <div class="card stack"><h3 class="st-h">1. Destinataires</h3>
       <div class="seg" role="tablist">${[["groupe","Inscrits (filtres)"],["intervenants","Modérateurs & intervenants"],["individuel","Inscrits choisis"],["libre","Adresses libres"]].map(([k,l])=>`<button type="button" data-act="cmmode" data-v="${k}" aria-pressed="${m.mode===k}">${l}</button>`).join("")}</div>
       ${who}
-      <div class="notice ${L.length?"info":"warn"} small"><b>${L.length}</b> destinataire(s)${L.length?" (doublons d'adresse retirés)":""}</div></div>
+      <div class="notice ${L.length?"info":"warn"} small"><b>${L.length}</b> destinataire(s)${L.length?" (doublons d'adresse retirés)":""}</div>
+      ${L.length?(()=>{ const isP=m.mode==="intervenants"&&m.role==="Poster", PR=isP?posterResults().byP:{};
+        return `<details${S.cmListOpen?" open":""} data-cmlist="1"><summary class="small"><b>Voir la liste des destinataires</b></summary><div class="tw" style="max-height:360px;overflow:auto;margin-top:6px"><table><thead><tr><th>Nom</th><th>E-mail</th>${isP?"<th>Poster</th><th>Présence</th><th>Note /20</th><th>Rang</th>":""}</tr></thead><tbody>
+        ${L.slice(0,400).map(r=>{ const nm=r.id?[r.title,r.firstName,r.lastName].filter(Boolean).join(" "):"—", X=isP?(PR[r.id]||[]):[]; return `<tr><td class="small"><b>${esc(nm)}</b></td><td class="small">${esc(r.email)}</td>${isP?`<td class="small">${X.map(x=>`<div>${esc((x.p.board?x.p.board+" · ":"")+(x.p.title||""))}</div>`).join("")||"—"}</td><td class="small">${X.map(x=>`<div style="color:${x.pres?"#15803d":x.abs?"#b4141f":"var(--muted)"}">${prStatus(x)}</div>`).join("")}</td><td class="mono small">${X.map(x=>`<div>${x.avg!=null?x.avg.toFixed(2):"—"}</div>`).join("")}</td><td class="mono small">${X.map(x=>`<div>${x.rank?(x.rank<=3?["🥇","🥈","🥉"][x.rank-1]+" ":"")+x.rank:"—"}</div>`).join("")}</td>`:""}</tr>`; }).join("")}</tbody></table></div></details>`; })():""}</div>
     <div class="card stack"><h3 class="st-h">2. Message</h3>
       <div class="row" style="gap:8px;flex-wrap:wrap"><label class="lbl" for="cm-tpl" style="margin:0">Modèle</label><select class="sel" id="cm-tpl" style="width:auto">${Object.entries(CM_TPL).map(([k,t])=>`<option value="${k}"${m.tpl===k?" selected":""}>${esc(t.label)}</option>`).join("")}</select><span class="tiny muted">Le modèle remplace l'objet et le texte${m.mode==="groupe"?" et règle les filtres":""}.</span></div>
       <div><label class="lbl" for="cm-subj">Objet</label><input class="in" id="cm-subj" value="${esc(m.subject)}" maxlength="200"></div>
@@ -2409,6 +2439,7 @@ document.addEventListener("input",e=>{ const t=e.target;
   if(t.dataset&&t.dataset.rf){ S.rf[t.dataset.rf]=t.type==="checkbox"?t.checked:t.value; const b=$("#rf-tarif"); if(b) b.innerHTML=rfTarifBox(); }
   if(t.id==="rg-q"){ S.rgQ=t.value; clearTimeout(window.__rgq); window.__rgq=setTimeout(()=>{ const pos=t.selectionStart; render(); const n=$("#rg-q"); if(n){ n.focus(); n.setSelectionRange(pos,pos); } },220); }
   if(t.dataset&&t.dataset.bk&&t.type!=="checkbox"){ bkSet(bkState(),t.dataset.bk,t.type==="number"?(+t.value||0):t.value); if(!S.bkDirty){ S.bkDirty=true; } }
+  if(t.id==="cm-pmin"||t.id==="cm-ptop"){ cmState()[t.id==="cm-pmin"?"pmin":"ptop"]=t.value; clearTimeout(window.__cmp); window.__cmp=setTimeout(()=>cmRedraw(t.id),450); }
   if(t.id==="cm-subj"||t.id==="cm-body"){ cmState()[t.id==="cm-subj"?"subject":"body"]=t.value; S.cmLast=t.id; cmRefreshPrev(); }
   if(t.id==="cm-test") cmState().test=t.value;
   if(t.id==="at-q"){ S.atQ=t.value; clearTimeout(window.__atq); window.__atq=setTimeout(()=>cmRedraw("at-q"),250); }
@@ -2422,6 +2453,7 @@ document.addEventListener("change",e=>{ const t=e.target;
   if(t.dataset&&t.dataset.bk&&t.tagName==="SELECT"){ S.bkDirty=true; render(); }
   if(t.dataset&&t.dataset.cmtype){ const f=cmState().f, k=t.dataset.cmtype; f.types=t.checked?[...new Set(f.types.concat(k))]:f.types.filter(x=>x!==k); render(); }
   if(t.dataset&&t.dataset.cmf){ const f=cmState().f; f[t.dataset.cmf]=t.type==="checkbox"?t.checked:t.value; render(); }
+  if(t.id==="cm-pf"){ cmState().pf=t.value; render(); }
   if(t.id==="cm-role"){ cmState().role=t.value; cmState().onlyPids=null; render(); }
   if(t.dataset&&t.dataset.evscore){ const k=t.dataset.evscore, v=t.value; if(v!==""&&!(+v>=0&&+v<=20)){ toast("Note entre 0 et 20."); return; } evSave(k,{present:true,score:v===""?null:+v}); }
   if(t.dataset&&t.dataset.evcom){ evSave(t.dataset.evcom,{comment:t.value}); }
@@ -2431,7 +2463,7 @@ document.addEventListener("change",e=>{ const t=e.target;
   if(t.id==="cm-tpl"){ const m=cmState(), T=CM_TPL[t.value]; if(T){ const cur=CM_TPL[m.tpl]; if(cur&&(m.subject!==cur.subject||m.body!==cur.body)&&!confirm("Remplacer l'objet et le texte actuels par ce modèle ?")){ t.value=m.tpl; return; } m.tpl=t.value; m.subject=T.subject; m.body=T.body; if(T.mode){ m.mode=T.mode; m.role=T.role||""; if(m.role==="Évaluateur"&&!S.pevL){ S.pevL={}; api.evalLinks().then(x=>{ S.pevL=x; render(); }).catch(()=>{}); } } else if(T.preset&&m.mode==="intervenants") m.mode="groupe";
       if(T.preset&&m.mode==="groupe") m.f=Object.assign({types:[],lunch:"",pay:"",pres:"",src:"",cancel:false},T.preset); render(); } }
   if(["rg-p","rg-h","rg-s"].includes(t.id)){ S[{"rg-p":"rgP","rg-h":"rgH","rg-s":"rgS"}[t.id]]=t.value; render(); } });
-document.addEventListener("toggle",e=>{ const d=e.target; if(d&&d.dataset&&d.dataset.bksec){ (S.bkOpen=S.bkOpen||{})[d.dataset.bksec]=d.open; } },true);
+document.addEventListener("toggle",e=>{ const d=e.target; if(d&&d.dataset&&d.dataset.cmlist) S.cmListOpen=d.open; if(d&&d.dataset&&d.dataset.bksec){ (S.bkOpen=S.bkOpen||{})[d.dataset.bksec]=d.open; } },true);
 document.addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.id==="desk-q"){ const q=e.target.value.trim(); if(/badge\/[0-9a-f]{16,40}/i.test(q)||/^I\d{3,}$/i.test(q)){ e.preventDefault(); deskCheck(q); } } });
 window.addEventListener("resize",()=>{ clearTimeout(window.__rz); window.__rz=setTimeout(()=>{ if(S.mode==="public"&&S.pubView==="grille") render(); },250); });
 </script>
