@@ -1000,7 +1000,7 @@ function viewLogin(){
     <div><label class="lbl" for="lg-pw">Mot de passe</label><input class="in" id="lg-pw" type="password" autocomplete="current-password"></div>
     <div id="lg-err"></div><div class="row"><button class="btn" data-act="login">Se connecter</button></div></div></div>`;
 }
-const APP_VERSION="v30";
+const APP_VERSION="v31";
 function viewAdmin(){
   const nc=ISSUES.filter(i=>i.level==="critique").length;
   return `<div class="wrap admin"><nav class="rail" aria-label="Administration">${TABS.map(([k,l])=>`<button data-act="tab" data-v="${k}" aria-current="${S.tab===k}">${l}${k==="builder"&&nc?`<span class="badge">${nc}</span>`:""}${k==="proposals"&&newProps()?`<span class="badge" style="background:var(--royal)">${newProps()}</span>`:""}</button>`).join("")}
@@ -1451,6 +1451,7 @@ async function atSend(k,list){
     marks.forEach(mk=>{ if(mk.ok) run.sent++; else { run.failed++; run.lastErr=mk.error||"échec"; } S.atSt=S.atSt||{}; S.atSt[k+":"+mk.id]={st:mk.ok?"envoye":"echec",at:new Date().toISOString(),to:mk.to,err:mk.ok?"":mk.error}; if(mk.ok) S.atSel&&S.atSel.delete(mk.id); });
     try{ await api.attMark(k,marks); }catch(e){}
     if(S.mode==="admin"&&S.tab==="attest") render();
+    if(i+5<list.length) await new Promise(z=>setTimeout(z,2500)); /* rythme modéré : ménage le serveur d'envoi */
   }
   run.done=true; render(); toast(`${run.sent} attestation(s) envoyée(s)${run.failed?" · "+run.failed+" échec(s) : "+run.lastErr:""}.`,run.failed?10000:5000);
 }
@@ -2413,6 +2414,7 @@ async function cmSendList(list,isTest){
     for(let k=0;k<2&&!res;k++){ try{ res=await api.regMailSend(items); }catch(e){ if(k===1) res=items.map(x=>({to:x.to,ok:false,error:e.message})); else await new Promise(z=>setTimeout(z,1500)); } }
     res.forEach((x,j)=>{ if(x.ok) run.sent++; else run.failed.push({to:items[j].to,error:x.error||"échec",r:chunk[j]}); });
     if(S.mode==="admin"&&S.rgTab==="comm") render();
+    if(i+B<list.length) await new Promise(z=>setTimeout(z,2500));
   }
   run.done=true;
   try{ await api.regMailLog({subject:run.subject,body:run.body,target:cmTargetLabel(),sent:run.sent,failed:run.failed.length,total:run.total,recipients:list.map(r=>r.id||r.email).slice(0,1500)}); m.hist=null; }catch(_){}
