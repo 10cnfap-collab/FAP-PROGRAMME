@@ -1002,7 +1002,7 @@ function viewLogin(){
     <div><label class="lbl" for="lg-pw">Mot de passe</label><input class="in" id="lg-pw" type="password" autocomplete="current-password"></div>
     <div id="lg-err"></div><div class="row"><button class="btn" data-act="login">Se connecter</button></div></div></div>`;
 }
-const APP_VERSION="v33";
+const APP_VERSION="v34";
 function viewAdmin(){
   const nc=ISSUES.filter(i=>i.level==="critique").length;
   return `<div class="wrap admin"><nav class="rail" aria-label="Administration">${TABS.map(([k,l])=>`<button data-act="tab" data-v="${k}" aria-current="${S.tab===k}">${l}${k==="builder"&&nc?`<span class="badge">${nc}</span>`:""}${k==="proposals"&&newProps()?`<span class="badge" style="background:var(--royal)">${newProps()}</span>`:""}</button>`).join("")}
@@ -1412,11 +1412,11 @@ function aAttest(){
          <div style="flex:1;min-width:200px"><label class="lbl" for="as-name">Signataire</label><input class="in" id="as-name" value="${esc(sg.name)}"></div><div style="flex:2;min-width:240px"><label class="lbl" for="as-role">Qualité</label><input class="in" id="as-role" value="${esc(sg.role)}"></div><button class="btn sm" data-act="atsignsave">Enregistrer</button></div></div></details>
    <div class="seg" role="tablist">${Object.entries(ATT_KINDS).map(([kk,l])=>`<button type="button" data-act="atkind" data-v="${kk}" aria-pressed="${k===kk}">${esc(l.replace("Attestation ","").replace(/^de |^d'/,"").replace(/^./,m=>m.toUpperCase()))} <span class="tiny">(${attList(kk).length})</span></button>`).join("")}</div>
    ${k==="participant"?`<details class="card"${S.atImpOpen||!(S.atPart||[]).length?" open":""} data-atimp="1"><summary><b>Liste des participants effectivement présents</b> <span class="small muted">· ${(S.atPart||[]).length?(S.atPart||[]).length+" inscrit(s) dans la liste enregistrée":"aucune liste importée"}</span></summary>
-     <div class="stack" style="margin-top:8px;gap:8px"><p class="small muted" style="margin:0">Collez la liste (copiée depuis Excel, une personne par ligne) ou importez un fichier CSV/TXT. Chaque ligne est reconnue par <b>n° d'inscription</b>, <b>e-mail</b>, <b>téléphone</b> ou <b>nom et prénom</b>.</p>
+     <div class="stack" style="margin-top:8px;gap:8px"><p class="small muted" style="margin:0">Importez le fichier Excel (.xlsx) ou CSV — si une colonne « A participé » existe, seules les personnes marquées « Oui » sont retenues — ou collez la liste (une personne par ligne). Chaque ligne est reconnue par <b>n° d'inscription</b>, <b>e-mail</b>, <b>téléphone</b> ou <b>nom et prénom</b>.</p>
        <textarea class="ta" id="at-imp" rows="5" placeholder="I008&#10;zennaki2002@gmail.com&#10;Rania ZENNAKI&#10;0799 64 45 95">${esc(S.atImp||"")}</textarea>
-       <div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn subtle sm" style="cursor:pointer">Importer un fichier CSV / TXT<input type="file" accept=".csv,.txt,text/csv,text/plain" id="at-impf" hidden></label><button class="btn ghost sm" data-act="atimpcheck">Comparer avec les inscrits</button>
+       <div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn subtle sm" style="cursor:pointer">Importer un fichier Excel / CSV<input type="file" accept=".xlsx,.xls,.csv,.txt" id="at-impf" hidden></label><button class="btn ghost sm" data-act="atimpcheck">Comparer avec les inscrits</button>
          ${S.atImpRes?`<button class="btn sm" data-act="atimpsave" data-v="replace">Enregistrer ces ${S.atImpRes.ids.length} participant(s) (remplace la liste)</button><button class="btn subtle sm" data-act="atimpsave" data-v="add">Ajouter à la liste existante</button>`:""}</div>
-       ${S.atImpRes?`<div class="notice ${S.atImpRes.miss.length?"warn":"info"} small"><b>${S.atImpRes.ids.length}</b> inscrit(s) reconnu(s) sur ${S.atImpRes.lines} ligne(s).${S.atImpRes.miss.length?` <b>${S.atImpRes.miss.length}</b> ligne(s) non reconnue(s) : ${esc(S.atImpRes.miss.slice(0,15).join(" · "))}${S.atImpRes.miss.length>15?" …":""}`:""}</div>`:""}</div></details>`:""}
+       ${S.atImpRes?`<div class="notice ${S.atImpRes.miss.length?"warn":"info"} small">${S.atImpRes.note?esc(S.atImpRes.note)+" ":""}<b>${S.atImpRes.ids.length}</b> inscrit(s) reconnu(s) sur ${S.atImpRes.lines} ligne(s).${S.atImpRes.miss.length?` <b>${S.atImpRes.miss.length}</b> ligne(s) non reconnue(s) : ${esc(S.atImpRes.miss.slice(0,15).join(" · "))}${S.atImpRes.miss.length>15?" …":""}`:""}</div>`:""}</div></details>`:""}
    <details class="card"${S.atMsgOpen?" open":""} data-atmsg="1"><summary><b>Message envoyé avec l'attestation</b> <span class="small muted">· un e-mail par attestation · variables {salutation} {communication} {lien_attestation} {congres}</span></summary>
      <div class="stack" style="margin-top:8px;gap:6px"><input class="in" id="at-subj" value="${esc(msg.subject)}"><textarea class="ta" id="at-body" rows="8">${esc(msg.body)}</textarea><div><button class="btn subtle sm" data-act="atmsgreset">Rétablir le message par défaut</button></div></div></details>
    <div class="card stack" style="gap:10px">
@@ -1437,6 +1437,22 @@ function aAttest(){
          <td style="white-space:nowrap">${(()=>{ const n=waNum(x), w=atWaStat(k,x.id); return `<button class="btn subtle sm" data-act="atwa" data-v="${esc(x.id)}" title="${n?"Ouvrir WhatsApp vers +"+esc(n):"Aucun numéro : WhatsApp vous laissera choisir le contact"}">🟢 WhatsApp</button>${w?`<div class="tiny" style="color:#15803d">ouvert ${esc(new Date(w.at).toLocaleString("fr-FR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}))}</div>`:n?`<div class="tiny muted">+${esc(n)}</div>`:`<div class="tiny" style="color:#b4141f">sans numéro</div>`}`; })()}</td>
          <td style="white-space:nowrap">${x.email?`<button class="btn subtle sm" data-act="atsend" data-v="${esc(x.id)}" title="Envoyer l'attestation par e-mail">✉ Envoyer</button>`:""}<button class="btn subtle sm" data-act="atdl" data-v="${esc(x.id)}">⤓ PDF</button><button class="btn subtle sm" data-act="atlink" data-v="${esc(x.id)}">Lien</button></td></tr>`).join("")}
        ${L.length>600?`<tr><td colspan="9" class="small muted">… ${L.length-600} autre(s) : affinez les filtres.</td></tr>`:""}${!L.length?`<tr><td colspan="9" class="small muted">Aucune attestation pour ces filtres.</td></tr>`:""}</tbody></table></div></div>`;
+}
+/* Import d'un fichier Excel (.xlsx/.xls) ou CSV : si une colonne « A participé » existe, seules les lignes « Oui » sont retenues */
+async function loadXlsx(){ if(window.XLSX) return window.XLSX; for(const u of ["https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js","https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"]){ try{ await new Promise((ok,ko)=>{ const sc=document.createElement("script"); sc.src=u; sc.onload=ok; sc.onerror=ko; document.head.appendChild(sc); }); if(window.XLSX) return window.XLSX; }catch(e){} } throw new Error("Lecture Excel indisponible (bibliothèque non chargée). Copiez-collez plutôt la colonne des e-mails."); }
+function atRowsToText(rows){
+  if(!rows.length) return {text:"",note:""}; const H=rows[0].map(x=>String(x??"").trim()), low=H.map(x=>x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,""));
+  const ci=re=>low.findIndex(x=>re.test(x)), iP=ci(/a participe|present|participation/), iE=ci(/e-?mail|courriel/), iF=ci(/^prenom/), iN=ci(/^nom$|^nom /), iT=ci(/telephone|tel|mobile|phone/), iR=ci(/^(n[°o]\.?|numero)( d.inscription)?$|^id$|^ref(erence)? d.inscription$/);
+  if(iE<0&&iF<0&&iN<0&&iT<0) return {text:rows.map(r=>r.join(";")).join("\n"),note:""};
+  let L=rows.slice(1).filter(r=>r.some(v=>String(v??"").trim())), tot=L.length, note="";
+  if(iP>=0){ L=L.filter(r=>/^(oui|yes|1|x|vrai|true|present)/i.test(String(r[iP]??"").trim())); note=`Colonne « ${H[iP]} » détectée : ${L.length} ligne(s) « Oui » retenue(s) sur ${tot}.`; }
+  return {text:L.map(r=>[iR>=0?r[iR]:"",iE>=0?r[iE]:"",[iF>=0?r[iF]:"",iN>=0?r[iN]:""].join(" ").trim(),iT>=0?r[iT]:""].map(v=>String(v??"").trim()).filter(Boolean).join(";")).join("\n"),note};
+}
+async function atImportFile(f){
+  try{ let rows; if(/\.(xlsx|xls)$/i.test(f.name)){ const X=await loadXlsx(), wb=X.read(await f.arrayBuffer(),{type:"array"}); rows=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:""}); }
+    else { const t=await f.text(); const sep=(t.split("\n")[0].match(/;/g)||[]).length>=(t.split("\n")[0].match(/,/g)||[]).length?";":","; rows=t.split(/\r?\n/).filter(Boolean).map(l=>l.split(sep).map(x=>x.replace(/^"|"$/g,""))); }
+    const r=atRowsToText(rows); S.atImp=r.text; S.atImpRes=atImportMatch(S.atImp); S.atImpRes.note=r.note; S.atImpOpen=true; render(); }
+  catch(e){ toast(e.message,7000); }
 }
 function atImportMatch(text){
   const lines=String(text||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean), R=regs().filter(r=>r.status!=="annulee"), ids=new Set(), miss=[];
@@ -2565,7 +2581,7 @@ document.addEventListener("change",e=>{ const t=e.target;
   if(t.id==="at-fpart"||t.id==="at-fjury"||t.id==="at-fenv"){ S.atF=Object.assign(S.atF||{},{[t.id.slice(4)]:t.value}); render(); }
   if(t.dataset&&t.dataset.atsel){ const st=S.atSel=S.atSel||new Set(); if(t.checked) st.add(t.dataset.atsel); else st.delete(t.dataset.atsel); render(); }
   if(t.id==="at-all"){ const L=atFiltered(S.atK||"participant"), st=S.atSel=S.atSel||new Set(); if(t.checked) L.filter(y=>y.email).forEach(y=>st.add(y.id)); else L.forEach(y=>st.delete(y.id)); render(); }
-  if(t.id==="at-impf"&&t.files&&t.files[0]){ const fr=new FileReader(); fr.onload=()=>{ S.atImp=String(fr.result||""); S.atImpRes=atImportMatch(S.atImp); S.atImpOpen=true; render(); }; fr.readAsText(t.files[0]); }
+  if(t.id==="at-impf"&&t.files&&t.files[0]) atImportFile(t.files[0]);
   if(t.id==="pev-open"){ (async()=>{ const c=clone(C()); c.posterEvalOpen=t.checked; try{ await api.saveCongress(c); await reload(); render(); toast(t.checked?"Évaluation ouverte : les évaluateurs peuvent saisir leurs notes.":"Évaluation clôturée : les notes sont figées.",5000); }catch(e){ toast(e.message); } })(); }
   if(t.id==="cm-tpl"){ const m=cmState(), T=CM_TPL[t.value]; if(T){ const cur=CM_TPL[m.tpl]; if(cur&&(m.subject!==cur.subject||m.body!==cur.body)&&!confirm("Remplacer l'objet et le texte actuels par ce modèle ?")){ t.value=m.tpl; return; } m.tpl=t.value; m.subject=T.subject; m.body=T.body; if(T.mode){ m.mode=T.mode; m.role=T.role||""; if(m.role==="Évaluateur"&&!S.pevL){ S.pevL={}; api.evalLinks().then(x=>{ S.pevL=x; render(); }).catch(()=>{}); } } else if(T.preset&&m.mode==="intervenants") m.mode="groupe";
       if(T.preset&&m.mode==="groupe") m.f=Object.assign({types:[],lunch:"",pay:"",pres:"",src:"",cancel:false},T.preset); render(); } }
