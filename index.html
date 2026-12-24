@@ -318,6 +318,7 @@ tr.clk{cursor:pointer} tr.clk:hover td{background:var(--grid)}
 .att-name{position:absolute;left:10%;right:10%;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;color:#6B0F2E}.att-name i{font-size:1.4cqw;color:#3b2a30;margin-top:.4cqw}.att-name small{font-size:1.05cqw;color:#6E6166;margin-top:.15cqw}
 .att-ok{border:2px solid #15803d;background:#f0fbf4;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}.att-ok-h{font-weight:800;color:#15803d;font-size:18px}
 .att-tab{border-collapse:collapse;width:100%;font-size:14px}.att-tab th{text-align:left;color:var(--muted);font-weight:600;padding:5px 10px 5px 0;width:170px;vertical-align:top;font-size:12.5px}.att-tab td{padding:5px 0;border-bottom:1px solid #dcefe3}
+.merci{background:#e11d2a;color:#fff;border-radius:14px;padding:14px 18px;font-weight:800;font-size:clamp(17px,2.6vw,24px);text-align:center;box-shadow:0 6px 20px rgba(225,29,42,.25);display:flex;flex-direction:column;gap:4px}.merci small{font-weight:500;font-size:13.5px;opacity:.92}
 .feetable{width:100%;border-collapse:collapse}.feetable th,.feetable td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}.feetable th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}.feetable td:not(:first-child),.feetable th:not(:first-child){text-align:right}
 .regtypes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.regtype{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-weight:600;background:var(--card,#fff)}.regtype:has(input:checked){border-color:var(--accent,#0a72b3);box-shadow:inset 0 0 0 1px var(--accent,#0a72b3);background:var(--tint,#e8f2fb)}.regtype input{accent-color:var(--accent,#0a72b3)}
 .badgecard{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;color:#111;max-width:560px;width:100%;box-shadow:0 2px 10px rgba(0,0,0,.06)}
@@ -374,6 +375,8 @@ if(LIVE){
   const call=async(fn,args,token)=>{ let r; try{ r=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({fn,args,token})}); }catch(e){ throw new Error("Connexion au serveur impossible. Vérifiez votre connexion."); }
     let j; try{ j=await r.json(); }catch(e){ throw new Error("Réponse du serveur illisible (erreur "+r.status+")."); } if(!j.ok) throw new Error(j.error||"Erreur serveur."); return j.data; };
   api=new Proxy({},{get:(o,fn)=>(...a)=>call(fn,a,S.token)});
+  /* Programme public : lecture via le cache CDN (30 s) pour ménager la base ; repli sur l'appel direct */
+  { const direct=(...a)=>call("getPublic",a,S.token); api=new Proxy({},{get:(o,fn)=>fn==="getPublic"?async()=>{ try{ const r=await fetch(API_URL+(API_URL.includes("?")?"&":"?")+"public=1"), j=await r.json(); if(j&&j.ok) return j.data; }catch(e){} return direct(); }:(...a)=>call(fn,a,S.token)}); }
 }else{
   const K="fapprog_demo_v2:"; const mem={};
   const ls={ get(k){ try{ const v=localStorage.getItem(K+k); return v?JSON.parse(v):(mem[k]??null); }catch(e){ return mem[k]??null; } }, set(k,v){ mem[k]=v; try{ localStorage.setItem(K+k,JSON.stringify(v)); }catch(e){} } };
@@ -436,6 +439,10 @@ if(LIVE){
   api.pdfDelete=async()=>{ ls.set("pdfmeta",null); ls.set("pdfdata",null); return true; };
   api.pdfGetDemo=async()=>ls.get("pdfdata");
   const _gp=api.getPublic; api.getPublic=async()=>{ const d=await _gp(); const m=ls.get("pdfmeta"); d.congress.pdf=d.congress.pdfPublic&&m?{at:m.at,size:m.size}:null; return d; };
+  api.attStatus=async()=>ls.get("attsent")||{};
+  api.attMark=async(kind,list)=>{ const m=ls.get("attsent")||{}; (list||[]).forEach(x=>m[kind+":"+x.id]={st:x.ok?"envoye":"echec",at:new Date().toISOString(),to:x.to||"",err:x.ok?"":x.error||""}); ls.set("attsent",m); return true; };
+  api.attPartGet=async()=>ls.get("attpart")||[];
+  api.attPartSet=async(ids,rep)=>{ ls.set("attpart",ids||[]); return (ids||[]).length; };
   api.attestAuthors=async refs=>{ const o={}; (refs||[]).forEach((r,i)=>o[r]=i%2?"":"Auteur Principal¹, Haddad S.², Benali M.¹ et Ouali K.³"); return o; };
   api.attestTokens=async(kind,ids)=>{ const o={}; (ids||[]).forEach(id=>o[id]="demo"+kind+String(id).toLowerCase()); return o; };
   api.attestGet=async(kind,id,t)=>{ if(t!=="demo"+kind+String(id).toLowerCase()) throw new Error("Lien d'attestation invalide."); const st=await api.getState(); const c=st.congress;
@@ -508,7 +515,7 @@ function lunchOf(c){ const l=(c&&c.lunchInfo)||{}; return l.show===false||!l.fro
 const hfr=t=>String(t||"").replace(":","h");
 function lunchText(c,short){ const l=lunchOf(c); if(!l) return ""; return short?`Déjeuner servi de ${hfr(l.from)} à ${hfr(l.to)}`:`Le déjeuner est servi de ${hfr(l.from)} à ${hfr(l.to)} : vous pouvez vous y présenter à tout moment sur ce créneau, y compris pendant les sessions.${l.pauseFrom&&l.pauseTo?` Le programme scientifique fait une pause de ${hfr(l.pauseFrom)} à ${hfr(l.pauseTo)}.`:""}`; }
 const isLunch=s=>s&&s.type==="break"&&/d[ée]jeuner|lunch/i.test(s.title||"");
-function liveState(s){ const n=NOW(); if(s.day!==n.day) return s.day<n.day?"past":""; if(P.toMin(s.end)<=n.min) return "past"; if(P.toMin(s.start)<=n.min) return "now"; return ""; }
+function liveState(s){ const n=NOW(); if(s.day!==n.day) return ""; if(P.toMin(s.end)<=n.min) return ""; if(P.toMin(s.start)<=n.min) return "now"; return ""; }
 function isCongressNow(){ const n=NOW(); return C().days.some(d=>d.date===n.day); }
 function viewPublic(){
   if(!S.pub) return `<div class="wrap"><div class="card empty">Chargement du programme…</div></div>`;
@@ -516,6 +523,7 @@ function viewPublic(){
   if(!S.pubDay||!c.days.some(d=>d.date===S.pubDay)) S.pubDay=(c.days.find(d=>d.date===NOW().day)||d0).date;
   const range=d0?(fmtDay(d0.date,{day:"numeric"})+(dN!==d0?"–"+fmtDay(dN.date,{day:"numeric",month:"long",year:"numeric"}):fmtDay(d0.date,{month:"long",year:"numeric"}))):"";
   return `<div class="wrap stack">${installBanner()}
+    ${(()=>{ const d=c.days||[], last=d.length?d[d.length-1].date:""; return last&&NOW().day>last?`<div class="merci"><span aria-hidden="true">♥</span> Merci pour votre participation au ${esc(c.short||c.name||"congrès")} !<small>Les attestations sont envoyées par e-mail. Le programme reste consultable ci-dessous.</small></div>`:""; })()}
     <section class="hero"><img class="logo" src="assets/logo-fap-blanc.png" alt="Fédération Algérienne de Pharmacie"><div class="txt"><span class="eyebrow">Programme scientifique${isDefinitive(c)?"":" provisoire"}</span><h1>${esc(c.name)}</h1>
       <div class="meta"><span>${esc(range)}</span><span>${esc([c.venue,c.city].filter(Boolean).join(", "))}</span><span>${c.rooms.length} salles en parallèle</span>${isCongressNow()?`<span class="livepill">En direct</span>`:""}</div></div></section>
     <div class="row"><nav class="views" aria-label="Vues du programme" style="flex:1">${PVIEWS.map(([k,l])=>`<button data-act="pview" data-v="${k}" aria-current="${S.pubView===k}">${l}</button>`).join("")}</nav>
@@ -554,7 +562,7 @@ function plist(list,showRoom){ if(!list.length) return `<div class="card empty">
       <div><span class="ty" style="color:var(--accent)">${esc(s.type==="ceremony"?(s.kind||"Cérémonie"):P.TYPES[s.type].label)}</span> ${s.type==="symposium"?`<span class="sponsored">Sponsorisé</span>`:""}<h3>${esc(s.title)}</h3>${s.subtitle?`<div class="muted">${esc(s.subtitle)}</div>`:""}
       ${s.posters&&s.posters.length?`<div class="small muted">${s.posters.length} posters</div>`:""}${ppl.length?`<div class="small muted">${esc(ppl.join(" · "))}</div>`:""}${s.sponsor?`<div class="small"><b>${esc(s.sponsor.company)}</b></div>`:""}</div></button>`; }).join("")}</div>`; }
 /* ---- Aperçu public (admin) et programme PDF stocké ---- */
-const pdfUrl=admin=>API_URL+(API_URL.includes("?")?"&":"?")+"pdf=1"+(admin&&S.token?"&t="+encodeURIComponent(S.token):"");
+const pdfUrl=admin=>API_URL+(API_URL.includes("?")?"&":"?")+"pdf=1"+(admin&&S.token?"&t="+encodeURIComponent(S.token):"&v="+encodeURIComponent(((S.pub&&S.pub.congress&&S.pub.congress.pdf)||{}).at||""));
 function draftPub(){ const base=(S.pub&&S.pub.congress)||C(), A=sessionsActive().filter(s=>s.visible!==false);
   const sn=A.map(s=>{ const o=P.publicSnapshot(s,S.data.persons||[]); o.code=P.codeOf(s); o.draft=!s.snapshot||s.status!=="publie"; return o; });
   return {congress:Object.assign(clone(base),{rooms:C().rooms,days:C().days,blocks:C().blocks,themes:C().themes}),sessions:sn,generatedAt:new Date().toISOString()}; }
@@ -992,7 +1000,7 @@ function viewLogin(){
     <div><label class="lbl" for="lg-pw">Mot de passe</label><input class="in" id="lg-pw" type="password" autocomplete="current-password"></div>
     <div id="lg-err"></div><div class="row"><button class="btn" data-act="login">Se connecter</button></div></div></div>`;
 }
-const APP_VERSION="v28";
+const APP_VERSION="v30";
 function viewAdmin(){
   const nc=ISSUES.filter(i=>i.level==="critique").length;
   return `<div class="wrap admin"><nav class="rail" aria-label="Administration">${TABS.map(([k,l])=>`<button data-act="tab" data-v="${k}" aria-current="${S.tab===k}">${l}${k==="builder"&&nc?`<span class="badge">${nc}</span>`:""}${k==="proposals"&&newProps()?`<span class="badge" style="background:var(--royal)">${newProps()}</span>`:""}</button>`).join("")}
@@ -1349,49 +1357,119 @@ async function attDoc(kind,list,sign){
 }
 const attFile=(kind,name)=>(ATT_KINDS[kind]+" "+name).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^A-Za-z0-9]+/g,"_").replace(/^_|_$/g,"")+".pdf";
 async function attPdf(A){ const today=new Date().toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"}); (await attDoc(A.kind,[Object.assign({date:today},A)],A.sign||ATT_SIGN_DEF)).download(attFile(A.kind,A.name)); }
-function attList(kind){
-  if(kind==="participant"){ const st={sessions:sessionsAll(),persons:(S.data&&S.data.persons)||[]}; return regs().filter(r=>r.status!=="annulee").map(r=>{ try{ return Object.assign(P.attestInfo("participant",r.id,st,r),{id:r.id,email:r.email,present:!!r.checkedIn,cat:r.id+" · "+(P.REG_TYPES[r.regType]||r.category||"")+(r.checkedIn?" · présent":"")}); }catch(e){ return null; } }).filter(Boolean); }
-  return P.attestUnits(kind,{sessions:sessionsAll(),persons:(S.data&&S.data.persons)||[],congress:C()}).map(u=>Object.assign(u,{present:null,cat:(u.session.code?u.session.code+" · ":"")+fmtDay(u.session.day,{day:"numeric",month:"short"})+" "+u.session.start}));
-}
 const attSign=()=>Object.assign({},ATT_SIGN_DEF,C().attestSign||{});
+/* Message envoyé avec chaque attestation (un e-mail par attestation) */
+const AT_MSG={
+  participant:{subject:"Votre attestation de participation – {congres_court}",body:"Bonjour {salutation},\n\nMerci pour votre participation au {congres}.\n\nVotre attestation de participation est disponible à ce lien personnel (PDF à télécharger, prêt à imprimer) :\n{lien_attestation}\n\nAu plaisir de vous retrouver lors de nos prochains rendez-vous,"},
+  orateur:{subject:"Votre attestation d'orateur – {congres_court}",body:"Bonjour {salutation},\n\nLe comité d'organisation vous remercie vivement pour votre communication au {congres} :\n{communication}\n\nVotre attestation d'orateur est disponible à ce lien personnel (PDF, prêt à imprimer) :\n{lien_attestation}\n\nBien cordialement,"},
+  moderateur:{subject:"Votre attestation de modérateur – {congres_court}",body:"Bonjour {salutation},\n\nMerci d'avoir modéré la session {communication} du {congres}.\n\nVotre attestation de modérateur est disponible à ce lien personnel (PDF, prêt à imprimer) :\n{lien_attestation}\n\nBien cordialement,"},
+  poster:{subject:"Votre attestation de communication affichée – {congres_court}",body:"Bonjour {salutation},\n\nMerci pour votre communication affichée au {congres} :\n{communication}\n\nVotre attestation est disponible à ce lien personnel (PDF, prêt à imprimer) :\n{lien_attestation}\n\nBien cordialement,"}};
+const atKeyName=x=>String(x||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z]/g,"");
+function attList(kind){
+  if(kind==="participant"){ const st={sessions:sessionsAll(),persons:(S.data&&S.data.persons)||[]}, LP=new Set(S.atPart||[]); return regs().filter(r=>r.status!=="annulee").map(r=>{ try{ return Object.assign(P.attestInfo("participant",r.id,st,r),{id:r.id,email:r.email,present:!!r.checkedIn,listed:LP.has(r.id),reg:r,cat:r.id+" · "+(P.REG_TYPES[r.regType]||r.category||"")}); }catch(e){ return null; } }).filter(Boolean); }
+  const PR=kind==="poster"?posterResults():null;
+  return P.attestUnits(kind,{sessions:sessionsAll(),persons:(S.data&&S.data.persons)||[],congress:C()}).map(u=>{ let jury=null; if(PR){ const r=PR.rows.find(x=>x.s.id===u.sid&&String(x.p.id).replace(/[^A-Za-z0-9-]/g,"")===u.cid); if(r) jury={st:r.pres?"present":r.abs?"absent":"none",avg:r.avg,rank:r.rank}; }
+    return Object.assign(u,{present:null,jury,cat:(u.session.code?u.session.code+" · ":"")+fmtDay(u.session.day,{day:"numeric",month:"short"})+" "+u.session.start}); });
+}
+const atStat=(k,id)=>(S.atSt||{})[k+":"+id]||null;
+function atFiltered(k){
+  const q=String(S.atQ||"").toLowerCase(), f=S.atF||{}, all=attList(k);
+  return all.filter(x=>{
+    if(q&&!(x.name+" "+x.email+" "+x.id+" "+(x.extra||"")).toLowerCase().includes(q)) return false;
+    if(k==="participant"){ const pf=f.part||(S.atPart&&S.atPart.length?"liste":"tous"); if(pf==="liste"&&!x.listed) return false; if(pf==="accueil"&&!x.present) return false; if(pf==="les2"&&!(x.listed||x.present)) return false; }
+    if(k==="poster"&&f.jury){ const j=x.jury||{st:"none"}; if(f.jury==="present"&&j.st!=="present") return false; if(f.jury==="note"&&!(j.st==="present"&&j.avg!=null)) return false; if(f.jury==="absent"&&j.st!=="absent") return false; if(f.jury==="none"&&j.st!=="none") return false; }
+    const st=atStat(k,x.id); if(f.env==="non"&&st&&st.st==="envoye") return false; if(f.env==="envoye"&&!(st&&st.st==="envoye")) return false; if(f.env==="echec"&&!(st&&st.st==="echec")) return false;
+    return true; });
+}
 function aAttest(){
-  const k=S.atK||"participant", q=String(S.atQ||"").toLowerCase(), onlyPres=k==="participant"&&S.atP!==false, sg=attSign();
-  const all=attList(k), L=all.filter(x=>(!onlyPres||x.present)&&(!q||(x.name+" "+x.email+" "+x.id+" "+x.extra).toLowerCase().includes(q)));
-  const nPers=new Set(L.map(x=>x.pid||x.id)).size;
+  const k=S.atK||"participant", sg=attSign(), f=S.atF||{};
+  if(!S.atSt&&!S.atStLoading){ S.atStLoading=true; Promise.all([api.attStatus().catch(()=>({})),api.attPartGet().catch(()=>[])]).then(([a,b])=>{ S.atSt=a||{}; S.atPart=b||[]; S.atStLoading=false; render(); }); }
+  if(k==="poster"&&!S.pevR&&!S.pevLoading){ S.pevLoading=true; api.evalResults().then(x=>{ S.pevR=x; S.pevLoading=false; render(); }).catch(()=>{ S.pevLoading=false; }); }
+  const L=atFiltered(k), sel=S.atSel=S.atSel||new Set(), nSel=L.filter(x=>sel.has(x.id)).length, run=S.atRun;
+  const cnt=st=>attList(k).filter(x=>{ const s=atStat(k,x.id); return st==="non"?!(s&&s.st==="envoye"):s&&s.st===st; }).length;
+  const msg=S.atMsg&&S.atMsg[k]||AT_MSG[k];
+  const badge=x=>{ const s=atStat(k,x.id); if(!s) return `<span class="pill" style="background:#f1efef;color:#6E6166">non envoyé</span>`; return s.st==="envoye"?`<span class="pill" style="background:#e1f0e6;color:#15803d" title="${esc(s.to)}">envoyé · ${esc(new Date(s.at).toLocaleString("fr-FR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}))}</span>`:`<span class="pill" style="background:#fde2e4;color:#b4141f" title="${esc(s.err)}">échec</span>`; };
+  const jur=x=>{ const j=x.jury; if(!j) return `<span class="tiny muted">—</span>`; return j.st==="present"?`<span style="color:#15803d">présent</span>${j.avg!=null?` · <b class="mono">${j.avg.toFixed(2)}</b>/20${j.rank&&j.rank<=3?" "+["🥇","🥈","🥉"][j.rank-1]:""}`:""}`:j.st==="absent"?`<span style="color:#b4141f">absent</span>`:`<span class="muted">non évalué</span>`; };
+  const sl=(id,v,opts)=>`<select class="sel" id="${id}" style="width:auto">${opts.map(([a,b])=>`<option value="${a}"${v===a?" selected":""}>${b}</option>`).join("")}</select>`;
   return `<div class="row" style="flex-wrap:wrap;gap:8px"><div><span class="eyebrow">Fin de congrès</span><h1 class="h1">Remise des attestations</h1></div></div>
-   <details class="card"${S.atSignOpen?" open":""} data-atsign="1"><summary><b>Signature électronique</b> <span class="small muted">· ${sg.on?"activée : "+esc(sg.name):"désactivée"}</span></summary>
-     <div class="stack" style="margin-top:8px;gap:8px"><p class="small muted" style="margin:0">Sous « Président de la FAP : », chaque attestation porte la mention « Signé électroniquement par … », un code de vérification et un <b>QR code</b>. Le QR code ouvre la page de vérification en ligne : nom, titre de la communication et session tels qu'enregistrés dans le programme du congrès.</p>
+   <details class="card"${S.atSignOpen?" open":""}><summary><b>Signature électronique</b> <span class="small muted">· ${sg.on?"activée : "+esc(sg.name):"désactivée"}</span></summary>
+     <div class="stack" style="margin-top:8px;gap:8px"><p class="small muted" style="margin:0">Chaque attestation porte « signé électroniquement », un code de vérification et un QR code renvoyant à la page de vérification en ligne.</p>
        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="switch"><input type="checkbox" id="as-on"${sg.on?" checked":""}> Signature électronique + QR code</label>
          <div style="flex:1;min-width:200px"><label class="lbl" for="as-name">Signataire</label><input class="in" id="as-name" value="${esc(sg.name)}"></div><div style="flex:2;min-width:240px"><label class="lbl" for="as-role">Qualité</label><input class="in" id="as-role" value="${esc(sg.role)}"></div><button class="btn sm" data-act="atsignsave">Enregistrer</button></div></div></details>
    <div class="seg" role="tablist">${Object.entries(ATT_KINDS).map(([kk,l])=>`<button type="button" data-act="atkind" data-v="${kk}" aria-pressed="${k===kk}">${esc(l.replace("Attestation ","").replace(/^de |^d'/,"").replace(/^./,m=>m.toUpperCase()))} <span class="tiny">(${attList(kk).length})</span></button>`).join("")}</div>
+   ${k==="participant"?`<details class="card"${S.atImpOpen||!(S.atPart||[]).length?" open":""} data-atimp="1"><summary><b>Liste des participants effectivement présents</b> <span class="small muted">· ${(S.atPart||[]).length?(S.atPart||[]).length+" inscrit(s) dans la liste enregistrée":"aucune liste importée"}</span></summary>
+     <div class="stack" style="margin-top:8px;gap:8px"><p class="small muted" style="margin:0">Collez la liste (copiée depuis Excel, une personne par ligne) ou importez un fichier CSV/TXT. Chaque ligne est reconnue par <b>n° d'inscription</b>, <b>e-mail</b>, <b>téléphone</b> ou <b>nom et prénom</b>.</p>
+       <textarea class="ta" id="at-imp" rows="5" placeholder="I008&#10;zennaki2002@gmail.com&#10;Rania ZENNAKI&#10;0799 64 45 95">${esc(S.atImp||"")}</textarea>
+       <div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn subtle sm" style="cursor:pointer">Importer un fichier CSV / TXT<input type="file" accept=".csv,.txt,text/csv,text/plain" id="at-impf" hidden></label><button class="btn ghost sm" data-act="atimpcheck">Comparer avec les inscrits</button>
+         ${S.atImpRes?`<button class="btn sm" data-act="atimpsave" data-v="replace">Enregistrer ces ${S.atImpRes.ids.length} participant(s) (remplace la liste)</button><button class="btn subtle sm" data-act="atimpsave" data-v="add">Ajouter à la liste existante</button>`:""}</div>
+       ${S.atImpRes?`<div class="notice ${S.atImpRes.miss.length?"warn":"info"} small"><b>${S.atImpRes.ids.length}</b> inscrit(s) reconnu(s) sur ${S.atImpRes.lines} ligne(s).${S.atImpRes.miss.length?` <b>${S.atImpRes.miss.length}</b> ligne(s) non reconnue(s) : ${esc(S.atImpRes.miss.slice(0,15).join(" · "))}${S.atImpRes.miss.length>15?" …":""}`:""}</div>`:""}</div></details>`:""}
+   <details class="card"${S.atMsgOpen?" open":""} data-atmsg="1"><summary><b>Message envoyé avec l'attestation</b> <span class="small muted">· un e-mail par attestation · variables {salutation} {communication} {lien_attestation} {congres}</span></summary>
+     <div class="stack" style="margin-top:8px;gap:6px"><input class="in" id="at-subj" value="${esc(msg.subject)}"><textarea class="ta" id="at-body" rows="8">${esc(msg.body)}</textarea><div><button class="btn subtle sm" data-act="atmsgreset">Rétablir le message par défaut</button></div></div></details>
    <div class="card stack" style="gap:10px">
-     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><input class="in" id="at-q" placeholder="Rechercher un nom, un e-mail, un titre…" value="${esc(S.atQ||"")}" style="max-width:320px">
-       ${k==="participant"?`<label class="switch"><input type="checkbox" id="at-p"${onlyPres?" checked":""}> Présents uniquement (pointés à l'accueil)</label>`:""}<span class="spacer"></span>
-       <span class="small muted">${L.length} attestation(s)${k!=="participant"?" · "+nPers+" personne(s)":""}</span>
-       <button class="btn ghost sm" data-act="atall"${L.length?"":" disabled"}>⤓ Tout télécharger (1 PDF à imprimer)</button>
-       <button class="btn sm" data-act="atmail"${L.length?"":" disabled"}>✉ Envoyer par e-mail (${nPers} personne(s))</button></div>
-     <p class="tiny muted" style="margin:0">${k==="participant"?"Une attestation par participant.":k==="moderateur"?"Une attestation par session modérée.":"Une attestation par communication : une personne qui présente deux communications reçoit deux attestations, réunies dans un seul e-mail."}</p>
-     <div class="tw"><table><thead><tr><th>Nom (tel qu'imprimé)</th><th>${k==="participant"?"Inscription":"Session"}</th><th>E-mail</th><th></th></tr></thead><tbody>
-       ${L.slice(0,500).map(x=>`<tr><td><b>${esc(x.name)}</b>${x.extra?`<div class="tiny muted">${esc(x.extra)}</div>`:""}</td><td class="small">${esc(x.cat)}</td><td class="small">${x.email?esc(x.email):`<span style="color:#b4141f">sans e-mail</span>`}</td>
-         <td style="white-space:nowrap"><button class="btn subtle sm" data-act="atdl" data-v="${esc(x.id)}">⤓ PDF</button><button class="btn subtle sm" data-act="atlink" data-v="${esc(x.id)}">Lien</button>${x.email?`<button class="btn subtle sm" data-act="atone" data-v="${esc(x.id)}" title="Envoyer à cette personne">✉</button>`:""}</td></tr>`).join("")}
-       ${L.length>500?`<tr><td colspan="4" class="small muted">… ${L.length-500} autre(s) : affinez la recherche.</td></tr>`:""}${!L.length?`<tr><td colspan="4" class="small muted">Aucune attestation pour ce choix.</td></tr>`:""}</tbody></table></div></div>`;
+     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end"><div><label class="lbl" for="at-q">Recherche</label><input class="in" id="at-q" placeholder="Nom, e-mail, titre…" value="${esc(S.atQ||"")}" style="width:220px"></div>
+       ${k==="participant"?`<div><label class="lbl" for="at-fpart">Participants</label>${sl("at-fpart",f.part||((S.atPart||[]).length?"liste":"tous"),[["tous","Tous les inscrits"],["liste","Liste importée ("+(S.atPart||[]).length+")"],["accueil","Pointés à l'accueil"],["les2","Liste importée ou pointés"]])}</div>`:""}
+       ${k==="poster"?`<div><label class="lbl" for="at-fjury">Jury</label>${sl("at-fjury",f.jury||"",[["","Tous"],["present","Présents"],["note","Présents et notés"],["absent","Absents"],["none","Non évalués"]])}</div>`:""}
+       <div><label class="lbl" for="at-fenv">Envoi</label>${sl("at-fenv",f.env||"",[["","Tous"],["non","Non envoyés ("+cnt("non")+")"],["envoye","Envoyés ("+cnt("envoye")+")"],["echec","Échecs ("+cnt("echec")+")"]])}</div>
+       <span class="spacer"></span><span class="small muted" style="padding-bottom:9px">${L.length} attestation(s) affichée(s)</span></div>
+     <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center;background:var(--soft);padding:8px;border-radius:10px">
+       <b class="small">${nSel} cochée(s)</b><button class="btn subtle sm" data-act="atsel" data-v="vis">Cocher les ${L.length} affichées</button><button class="btn subtle sm" data-act="atsel" data-v="50">Cocher les 50 premières non envoyées</button><button class="btn subtle sm" data-act="atsel" data-v="none">Tout décocher</button>
+       <span class="spacer"></span><button class="btn ghost sm" data-act="atall"${(nSel||L.length)?"":" disabled"}>⤓ PDF ${nSel?"des cochées":"des affichées"}</button>
+       <button class="btn sm" data-act="atsend" data-v="sel"${nSel&&!(run&&!run.done)?"":" disabled"}>✉ Envoyer aux ${nSel} cochée(s)</button></div>
+     ${run?`<div class="notice ${run.done?(run.failed?"warn":"info"):"info"} small">${run.done?"Envoi terminé":"Envoi en cours…"} · <b>${run.sent}</b> envoyé(s) · ${run.failed} échec(s) / ${run.total}${run.lastErr?` · motif : ${esc(run.lastErr)}`:""} ${run.done?"":`<button class="btn subtle sm" data-act="atstop">Arrêter</button>`}</div>`:""}
+     <div class="tw"><table><thead><tr><th style="width:26px"><input type="checkbox" id="at-all" aria-label="Tout cocher"${L.length&&nSel===L.length?" checked":""}></th><th>Nom (tel qu'imprimé)</th><th>${k==="participant"?"Inscription":"Session"}</th>${k==="poster"?"<th>Jury</th>":""}${k==="participant"?"<th>Présence</th>":""}<th>E-mail</th><th>Envoi</th><th></th></tr></thead><tbody>
+       ${L.slice(0,600).map(x=>`<tr${sel.has(x.id)?' style="background:#fff8f0"':""}><td><input type="checkbox" data-atsel="${esc(x.id)}"${sel.has(x.id)?" checked":""}${x.email?"":" disabled"}></td><td><b>${esc(x.name)}</b>${x.extra?`<div class="tiny muted">${esc(x.extra)}</div>`:""}</td><td class="small">${esc(x.cat)}</td>
+         ${k==="poster"?`<td class="small">${jur(x)}</td>`:""}${k==="participant"?`<td class="small">${x.listed?`<span style="color:#15803d">liste</span>`:""}${x.listed&&x.present?" · ":""}${x.present?`<span style="color:#15803d">accueil</span>`:""}${!x.listed&&!x.present?`<span class="muted">—</span>`:""}</td>`:""}
+         <td class="small">${x.email?esc(x.email):`<span style="color:#b4141f">sans e-mail</span>`}</td><td>${badge(x)}</td>
+         <td style="white-space:nowrap">${x.email?`<button class="btn subtle sm" data-act="atsend" data-v="${esc(x.id)}" title="Envoyer l'attestation par e-mail">✉ Envoyer</button>`:""}<button class="btn subtle sm" data-act="atdl" data-v="${esc(x.id)}">⤓ PDF</button><button class="btn subtle sm" data-act="atlink" data-v="${esc(x.id)}">Lien</button></td></tr>`).join("")}
+       ${L.length>600?`<tr><td colspan="8" class="small muted">… ${L.length-600} autre(s) : affinez les filtres.</td></tr>`:""}${!L.length?`<tr><td colspan="8" class="small muted">Aucune attestation pour ces filtres.</td></tr>`:""}</tbody></table></div></div>`;
+}
+function atImportMatch(text){
+  const lines=String(text||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean), R=regs().filter(r=>r.status!=="annulee"), ids=new Set(), miss=[];
+  const byId={}, byMail={}, byPh={}, byName={}; R.forEach(r=>{ byId[String(r.id).toUpperCase()]=r; if(r.email) byMail[String(r.email).toLowerCase()]=r; const ph=String(r.phone||"").replace(/\D/g,"").slice(-9); if(ph.length===9) byPh[ph]=r; const a=atKeyName(r.lastName)+atKeyName(r.firstName), b=atKeyName(r.firstName)+atKeyName(r.lastName); byName[a]=byName[a]||r; byName[b]=byName[b]||r; });
+  lines.forEach(l=>{ if(/^(n[°o]|nom|name|email|e-mail|inscription)\b/i.test(l)&&lines.indexOf(l)===0) return; let r=null;
+    const idm=l.match(/\b[A-Z]{0,3}\d{2,5}\b/gi)||[]; for(const t of idm){ if(byId[t.toUpperCase()]){ r=byId[t.toUpperCase()]; break; } }
+    if(!r){ const em=(l.match(/[^\s;,<>"]+@[^\s;,<>"]+\.[a-z]{2,}/i)||[])[0]; if(em) r=byMail[em.toLowerCase()]||null; }
+    if(!r){ const ph=l.replace(/\D/g,""); if(ph.length>=9) r=byPh[ph.slice(-9)]||null; }
+    if(!r){ const cells=l.split(/[;\t,]/).map(x=>x.trim()).filter(Boolean), cand=[atKeyName(l.replace(/[^A-Za-zÀ-ÿ\s'-]/g," ").replace(/\b(dr|pr|mr|mme|m)\b\.?/gi,""))]; if(cells.length>=2){ cand.push(atKeyName(cells[0])+atKeyName(cells[1]),atKeyName(cells[1])+atKeyName(cells[0])); } for(const c of cand){ if(c&&byName[c]){ r=byName[c]; break; } } }
+    if(r) ids.add(r.id); else miss.push(l.slice(0,60)); });
+  return {ids:[...ids],miss,lines:lines.length};
+}
+function atVars(k,x,link){
+  let r; if(k==="participant") r=x.reg; else { const p=pmap()[x.pid]||{}, s=sessionsAll().find(y=>y.id===x.sid); r={kind:"person",id:x.pid,email:x.email,title:p.title||"",firstName:p.firstName||"",lastName:p.lastName||"",institution:p.institution||"",items:s?[{s,role:k==="moderateur"?"Modérateur":k==="poster"?"Poster":"Orateur"}]:[]}; }
+  return Object.assign(cmVars(r),{lien_attestation:link,communication:k==="moderateur"?((x.session.code?x.session.code+" · ":"")+"« "+(x.session.title||"")+" »"):(x.extra||"")});
+}
+const atFill=(t,V)=>String(t||"").replace(/\{([a-z_]+)\}/g,(m,k)=>k in V?V[k]:m);
+async function atSend(k,list){
+  const msg=S.atMsg&&S.atMsg[k]||AT_MSG[k]; list=list.filter(x=>x.email); if(!list.length) return toast("Aucun destinataire avec e-mail.");
+  if(!confirm(`Envoyer ${list.length} attestation(s) par e-mail ?`)) return;
+  const run=S.atRun={total:list.length,sent:0,failed:0,done:false,stop:false,lastErr:""}; render();
+  let tok; try{ tok=await attEnsure(k,list.map(x=>x.id)); }catch(e){ run.done=true; run.lastErr=e.message; render(); return; }
+  for(let i=0;i<list.length&&!run.stop;i+=5){
+    const chunk=list.slice(i,i+5), items=chunk.map(x=>{ const V=atVars(k,x,attLink(k,x.id,tok[x.id])); return {to:x.email,subject:atFill(msg.subject,V),text:atFill(msg.body,V)}; });
+    let res; try{ res=await api.regMailSend(items); }catch(e){ res=items.map(it=>({to:it.to,ok:false,error:e.message})); }
+    const marks=chunk.map((x,j)=>({id:x.id,ok:!!(res[j]&&res[j].ok),error:res[j]&&res[j].error,to:x.email}));
+    marks.forEach(mk=>{ if(mk.ok) run.sent++; else { run.failed++; run.lastErr=mk.error||"échec"; } S.atSt=S.atSt||{}; S.atSt[k+":"+mk.id]={st:mk.ok?"envoye":"echec",at:new Date().toISOString(),to:mk.to,err:mk.ok?"":mk.error}; if(mk.ok) S.atSel&&S.atSel.delete(mk.id); });
+    try{ await api.attMark(k,marks); }catch(e){}
+    if(S.mode==="admin"&&S.tab==="attest") render();
+  }
+  run.done=true; render(); toast(`${run.sent} attestation(s) envoyée(s)${run.failed?" · "+run.failed+" échec(s) : "+run.lastErr:""}.`,run.failed?10000:5000);
 }
 async function atAct(a,v){
   const k=S.atK||"participant";
-  if(a==="atkind"){ S.atK=v; S.atQ=""; render(); return; }
+  if(a==="atkind"){ S.atK=v; S.atQ=""; S.atSel=new Set(); S.atF={}; if(S.atRun&&S.atRun.done) S.atRun=null; render(); return; }
   if(a==="atsignsave"){ const c=clone(C()); c.attestSign={on:$("#as-on").checked,name:$("#as-name").value,role:$("#as-role").value}; S.atSignOpen=true; try{ await api.saveCongress(c); await reload(); render(); toast("Signature enregistrée."); }catch(e){ toast(e.message); } return; }
-  const all=attList(k), x=all.find(y=>y.id===v), sg=attSign(), today=new Date().toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"});
-  const withLinks=async L=>{ const m=await attEnsure(k,L.map(y=>y.id)); let A={}; const refs=L.map(y=>y.ref).filter(Boolean); if(refs.length){ try{ A=await api.attestAuthors(refs); }catch(e){ A={}; } }
-    return L.map(y=>Object.assign({},y,{tok:m[y.id],link:attLink(k,y.id,m[y.id]),date:today,coauthors:y.ref?P.coauthorLine(A[y.ref],y.last,y.first):""})); };
+  if(a==="atmsgreset"){ S.atMsg=S.atMsg||{}; delete S.atMsg[k]; S.atMsgOpen=true; render(); return; }
+  if(a==="atstop"){ if(S.atRun) S.atRun.stop=true; return; }
+  if(a==="atimpcheck"){ S.atImp=$("#at-imp").value; S.atImpRes=atImportMatch(S.atImp); S.atImpOpen=true; render(); return; }
+  if(a==="atimpsave"){ const R=S.atImpRes; if(!R||!R.ids.length) return; try{ const ids=v==="add"?[...new Set([...(S.atPart||[]),...R.ids])]:R.ids; await api.attPartSet(ids,true); S.atPart=ids; S.atImpRes=null; S.atF=Object.assign(S.atF||{},{part:"liste"}); render(); toast(ids.length+" participant(s) enregistré(s) dans la liste."); }catch(e){ toast(e.message); } return; }
+  const all=attList(k), L=atFiltered(k), x=all.find(y=>y.id===v), sg=attSign(), today=new Date().toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"}), sel=S.atSel=S.atSel||new Set();
+  if(a==="atsel"){ if(v==="none") sel.clear(); else if(v==="vis") L.filter(y=>y.email).forEach(y=>sel.add(y.id)); else { sel.clear(); L.filter(y=>y.email&&!((atStat(k,y.id)||{}).st==="envoye")).slice(0,50).forEach(y=>sel.add(y.id)); } render(); return; }
+  if(a==="atsend"){ const list=v==="sel"?L.filter(y=>sel.has(y.id)):(x?[x]:[]); return atSend(k,list); }
+  const withLinks=async LL=>{ const m=await attEnsure(k,LL.map(y=>y.id)); let A={}; const refs=LL.map(y=>y.ref).filter(Boolean); if(refs.length){ try{ A=await api.attestAuthors(refs); }catch(e){ A={}; } }
+    return LL.map(y=>Object.assign({},y,{tok:m[y.id],link:attLink(k,y.id,m[y.id]),date:today,coauthors:y.ref?P.coauthorLine(A[y.ref],y.last,y.first):""})); };
   if(a==="atdl"&&x){ try{ const [A]=await withLinks([x]); (await attDoc(k,[A],sg)).download(attFile(k,x.name)); }catch(e){ toast(e.message,7000); } return; }
   if(a==="atlink"&&x){ try{ const [A]=await withLinks([x]); try{ await navigator.clipboard.writeText(A.link); toast("Lien copié : "+A.link,7000); }catch(_){ prompt("Lien de l'attestation :",A.link); } }catch(e){ toast(e.message,7000); } return; }
-  const onlyPres=k==="participant"&&S.atP!==false, q=String(S.atQ||"").toLowerCase(), L=all.filter(y=>(!onlyPres||y.present)&&(!q||(y.name+" "+y.email+" "+y.id+" "+y.extra).toLowerCase().includes(q)));
-  if(a==="atall"){ if(!L.length) return; toast("Génération de "+L.length+" attestation(s)…"); try{ (await attDoc(k,await withLinks(L),sg)).download(ATT_KINDS[k].normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^A-Za-z0-9]+/g,"_")+"_"+L.length+".pdf"); }catch(e){ toast(e.message,7000); } return; }
-  if(a==="atmail"||a==="atone"){ const tplK={participant:"attPart",orateur:"attOrat",moderateur:"attMod",poster:"attPoster"}[k], T=CM_TPL[tplK], m=cmState();
-    m.tpl=tplK; m.subject=T.subject; m.body=T.body; m.onlyPids=null;
-    if(k==="participant"){ m.mode="individuel"; m.ids=(a==="atone"?[v]:L.map(y=>y.id)); }
-    else { m.mode="intervenants"; m.role=T.role; m.onlyPids=a==="atone"?[x.pid]:(q?[...new Set(L.map(y=>y.pid))]:null); }
-    S.tab="regs"; S.rgTab="comm"; render(); window.scrollTo(0,0); return; }
+  if(a==="atall"){ const LL=sel.size?L.filter(y=>sel.has(y.id)):L; if(!LL.length) return; toast("Génération de "+LL.length+" attestation(s)…"); try{ (await attDoc(k,await withLinks(LL),sg)).download(ATT_KINDS[k].normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^A-Za-z0-9]+/g,"_")+"_"+LL.length+".pdf"); }catch(e){ toast(e.message,7000); } return; }
 }
 
 function aConfig(){
@@ -1758,7 +1836,7 @@ document.addEventListener("click",async e=>{
   if(/^(rgtab|cm[a-z]+)$/.test(a)) return regComm(a,v);
   if(/^bk[a-z]+$/.test(a)) return bkAct(a,v,t);
   if(a==="simnow"){ const tm=$("#sim-time").value||"10:00"; S.simNow={day:$("#sim-day").value,min:P.toMin(tm)}; S.pubDay=S.simNow.day; render(); return; }
-  if(/^at(kind|dl|link|all|mail|one|signsave)$/.test(a)) return atAct(a,v);
+  if(/^at(kind|dl|link|all|signsave|msgreset|stop|impcheck|impsave|sel|send)$/.test(a)) return atAct(a,v);
   if(a==="attpdf"){ const b=t; b.disabled=true; b.textContent="Génération…"; try{ await attPdf(Object.assign({},S.att)); }catch(e){ toast(e.message,7000); } b.disabled=false; b.textContent="⤓ Télécharger l'attestation (PDF)"; return; }
   if(a==="cmallp"){ cmState().onlyPids=null; render(); return; }
   if(a==="attopen"){ const L=cmRecipients(), r=L[0], k=(CM_TPL[cmState().tpl]||{}).att; if(!r||!k) return; try{ const ids=cmAttIds(k,[r]); const m=await attEnsure(k,ids); window.open(attLink(k,ids[0],m[ids[0]]),"_blank"); }catch(e){ toast(e.message); } return; }
@@ -2442,6 +2520,8 @@ document.addEventListener("input",e=>{ const t=e.target;
   if(t.id==="cm-pmin"||t.id==="cm-ptop"){ cmState()[t.id==="cm-pmin"?"pmin":"ptop"]=t.value; clearTimeout(window.__cmp); window.__cmp=setTimeout(()=>cmRedraw(t.id),450); }
   if(t.id==="cm-subj"||t.id==="cm-body"){ cmState()[t.id==="cm-subj"?"subject":"body"]=t.value; S.cmLast=t.id; cmRefreshPrev(); }
   if(t.id==="cm-test") cmState().test=t.value;
+  if(t.id==="at-subj"||t.id==="at-body"){ const k=S.atK||"participant"; S.atMsg=S.atMsg||{}; const m=S.atMsg[k]=S.atMsg[k]||Object.assign({},AT_MSG[k]); m[t.id==="at-subj"?"subject":"body"]=t.value; }
+  if(t.id==="at-imp") S.atImp=t.value;
   if(t.id==="at-q"){ S.atQ=t.value; clearTimeout(window.__atq); window.__atq=setTimeout(()=>cmRedraw("at-q"),250); }
   if(t.id==="cm-pq"){ cmState().pq=t.value; clearTimeout(window.__cmq); window.__cmq=setTimeout(()=>cmRedraw("cm-pq"),200); }
   if(t.id==="cm-free"){ cmState().free=t.value; clearTimeout(window.__cmf); window.__cmf=setTimeout(()=>cmRedraw("cm-free"),500); }
@@ -2458,12 +2538,15 @@ document.addEventListener("change",e=>{ const t=e.target;
   if(t.dataset&&t.dataset.evscore){ const k=t.dataset.evscore, v=t.value; if(v!==""&&!(+v>=0&&+v<=20)){ toast("Note entre 0 et 20."); return; } evSave(k,{present:true,score:v===""?null:+v}); }
   if(t.dataset&&t.dataset.evcom){ evSave(t.dataset.evcom,{comment:t.value}); }
   if(t.id==="pev-f"){ S.pevF=t.value; render(); }
-  if(t.id==="at-p"){ S.atP=t.checked; render(); }
+  if(t.id==="at-fpart"||t.id==="at-fjury"||t.id==="at-fenv"){ S.atF=Object.assign(S.atF||{},{[t.id.slice(4)]:t.value}); render(); }
+  if(t.dataset&&t.dataset.atsel){ const st=S.atSel=S.atSel||new Set(); if(t.checked) st.add(t.dataset.atsel); else st.delete(t.dataset.atsel); render(); }
+  if(t.id==="at-all"){ const L=atFiltered(S.atK||"participant"), st=S.atSel=S.atSel||new Set(); if(t.checked) L.filter(y=>y.email).forEach(y=>st.add(y.id)); else L.forEach(y=>st.delete(y.id)); render(); }
+  if(t.id==="at-impf"&&t.files&&t.files[0]){ const fr=new FileReader(); fr.onload=()=>{ S.atImp=String(fr.result||""); S.atImpRes=atImportMatch(S.atImp); S.atImpOpen=true; render(); }; fr.readAsText(t.files[0]); }
   if(t.id==="pev-open"){ (async()=>{ const c=clone(C()); c.posterEvalOpen=t.checked; try{ await api.saveCongress(c); await reload(); render(); toast(t.checked?"Évaluation ouverte : les évaluateurs peuvent saisir leurs notes.":"Évaluation clôturée : les notes sont figées.",5000); }catch(e){ toast(e.message); } })(); }
   if(t.id==="cm-tpl"){ const m=cmState(), T=CM_TPL[t.value]; if(T){ const cur=CM_TPL[m.tpl]; if(cur&&(m.subject!==cur.subject||m.body!==cur.body)&&!confirm("Remplacer l'objet et le texte actuels par ce modèle ?")){ t.value=m.tpl; return; } m.tpl=t.value; m.subject=T.subject; m.body=T.body; if(T.mode){ m.mode=T.mode; m.role=T.role||""; if(m.role==="Évaluateur"&&!S.pevL){ S.pevL={}; api.evalLinks().then(x=>{ S.pevL=x; render(); }).catch(()=>{}); } } else if(T.preset&&m.mode==="intervenants") m.mode="groupe";
       if(T.preset&&m.mode==="groupe") m.f=Object.assign({types:[],lunch:"",pay:"",pres:"",src:"",cancel:false},T.preset); render(); } }
   if(["rg-p","rg-h","rg-s"].includes(t.id)){ S[{"rg-p":"rgP","rg-h":"rgH","rg-s":"rgS"}[t.id]]=t.value; render(); } });
-document.addEventListener("toggle",e=>{ const d=e.target; if(d&&d.dataset&&d.dataset.cmlist) S.cmListOpen=d.open; if(d&&d.dataset&&d.dataset.bksec){ (S.bkOpen=S.bkOpen||{})[d.dataset.bksec]=d.open; } },true);
+document.addEventListener("toggle",e=>{ const d=e.target; if(d&&d.dataset&&d.dataset.cmlist) S.cmListOpen=d.open; if(d&&d.dataset&&d.dataset.atmsg) S.atMsgOpen=d.open; if(d&&d.dataset&&d.dataset.atimp) S.atImpOpen=d.open; if(d&&d.dataset&&d.dataset.bksec){ (S.bkOpen=S.bkOpen||{})[d.dataset.bksec]=d.open; } },true);
 document.addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.id==="desk-q"){ const q=e.target.value.trim(); if(/badge\/[0-9a-f]{16,40}/i.test(q)||/^I\d{3,}$/i.test(q)){ e.preventDefault(); deskCheck(q); } } });
 window.addEventListener("resize",()=>{ clearTimeout(window.__rz); window.__rz=setTimeout(()=>{ if(S.mode==="public"&&S.pubView==="grille") render(); },250); });
 </script>

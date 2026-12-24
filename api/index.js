@@ -19,7 +19,7 @@ const { Redis } = require('@upstash/redis');
 const PROG = require('../lib/programme.js');
 
 const NS = process.env.DB_PREFIX || 'prog10';
-const K = { pdfMeta: `${NS}:pdf:meta`, pdfData: `${NS}:pdf:data`, congress: `${NS}:congress`, sessions: `${NS}:sessions`, persons: `${NS}:persons`, proposals: `${NS}:proposals`, regs: `${NS}:registrations`, mails: `${NS}:mails`, coauth: `${NS}:coauth`, peval: `${NS}:peval`, imgs: `${NS}:imgs`, audit: `${NS}:audit`, seq: `${NS}:seq:` };
+const K = { pdfMeta: `${NS}:pdf:meta`, pdfData: `${NS}:pdf:data`, congress: `${NS}:congress`, sessions: `${NS}:sessions`, persons: `${NS}:persons`, proposals: `${NS}:proposals`, regs: `${NS}:registrations`, mails: `${NS}:mails`, attsent: `${NS}:attsent`, attpart: `${NS}:attpart`, coauth: `${NS}:coauth`, peval: `${NS}:peval`, imgs: `${NS}:imgs`, audit: `${NS}:audit`, seq: `${NS}:seq:` };
 class UserError extends Error {}
 const fail = m => { throw new UserError(m); };
 
@@ -211,6 +211,8 @@ async function servePdf(req, res, q) {
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', (q.get('dl') ? 'attachment' : 'inline') + '; filename="' + name + '"');
   res.setHeader('Content-Length', String(buf.length));
+  // Cache CDN Vercel : le PDF public n'est lu qu'une fois par heure dans la base (économise le quota Upstash)
+  res.setHeader('Cache-Control', admin ? 'private, no-store' : 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400');
   return res.status(200).send(buf);
 }
 
@@ -284,6 +286,14 @@ const ADMIN = {
   resendBadge: async (a, id, ctx) => { const r = await store.getReg(id); if (!r) fail('Inscription introuvable.'); const C = (await store.getCongress()) || PROG.defaultCongress(); const ok = await mailBadge(ctx, r, PROG.badgeView(r, C)); if (!ok) fail('Envoi impossible : vérifiez la liaison avec la plateforme des résumés (ABSTRACTS_URL, ABSTRACTS_LINK_KEY) et la configuration e-mail de celle-ci.'); return true; },
   evalResults: () => evalGrades(),
   attestAuthors: (a, refs) => absAuthors(refs),
+  /* Suivi de l'envoi des attestations (par attestation) et liste des participants effectifs */
+  attStatus: async () => { const o = hObj(await db().hgetall(K.attsent) || {}), r = {}; Object.keys(o).forEach(k => { try { r[k] = typeof o[k] === 'string' ? JSON.parse(o[k]) : o[k]; } catch (e) {} }); return r; },
+  attMark: async (a, kind, list) => { if (!PROG.ATTEST[kind]) fail('Type d\'attestation inconnu.'); const put = {}; (Array.isArray(list) ? list : []).slice(0, 200).forEach(x => { const id = String(x && x.id || ''); if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return;
+    put[kind + ':' + id] = JSON.stringify({ st: x.ok ? 'envoye' : 'echec', at: new Date().toISOString(), to: String(x.to || '').slice(0, 160), err: x.ok ? '' : String(x.error || '').slice(0, 300), by: String(a || '') }); });
+    if (Object.keys(put).length) await db().hset(K.attsent, put); return true; },
+  attPartGet: async () => Object.keys(hObj(await db().hgetall(K.attpart) || {})),
+  attPartSet: async (a, ids, replace) => { const L = (Array.isArray(ids) ? ids : []).map(String).filter(x => /^[A-Za-z0-9_-]{1,40}$/.test(x)).slice(0, 5000);
+    if (replace) await db().del(K.attpart); for (let i = 0; i < L.length; i += 500) { const put = {}; L.slice(i, i + 500).forEach(id => put[id] = '1'); await db().hset(K.attpart, put); } return L.length; },
   attestTokens: (a, kind, ids) => { if (!PROG.ATTEST[kind]) fail('Type d\'attestation inconnu.'); const o = {}; (Array.isArray(ids) ? ids : []).slice(0, 3000).forEach(id => { id = String(id); if (/^[A-Za-z0-9_-]{1,64}$/.test(id)) o[id] = attToken(kind, id); }); return o; },
   evalLinks: async () => { const S = await store.sessions() || [], o = {}; S.filter(s => s.type === 'posters').forEach(s => (s.evaluators || []).forEach(pid => o[pid] = evalToken(pid))); return o; },
   evalReset: async (a, sid, poid, pid) => { await db().hdel(K.peval, [sid, poid, pid].join('|')); return true; },
@@ -302,7 +312,8 @@ const ADMIN = {
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  if (req.method === 'GET') { const q = new URL(req.url || '/', 'http://x').searchParams; if (q.get('pdf')) { try { return await servePdf(req, res, q); } catch (e) { console.error(e); res.setHeader('Content-Type', 'text/plain; charset=utf-8'); return res.status(500).send('Erreur : ' + e.message); } } }
+  if (req.method === 'GET') { const q = new URL(req.url || '/', 'http://x').searchParams; if (q.get('public')) { try { const d = await PUBLIC.getPublic(); res.setHeader('Cache-Control', 'public, max-age=20, s-maxage=30, stale-while-revalidate=600'); return res.status(200).json({ ok: true, data: d }); } catch (e) { return res.status(500).json({ ok: false, error: e.message }); } }
+    if (q.get('pdf')) { try { return await servePdf(req, res, q); } catch (e) { console.error(e); res.setHeader('Content-Type', 'text/plain; charset=utf-8'); return res.status(500).send('Erreur : ' + e.message); } } }
   if (req.method === 'GET') return res.status(200).json({ ok: true, service: 'API programme scientifique FAP', db: !!(process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL), admin: !!process.env.ADMIN_PASSWORD });
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Méthode non autorisée.' });
   try {
