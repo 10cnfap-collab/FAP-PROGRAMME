@@ -19,7 +19,7 @@ const { Redis } = require('@upstash/redis');
 const PROG = require('../lib/programme.js');
 
 const NS = process.env.DB_PREFIX || 'prog10';
-const K = { pdfMeta: `${NS}:pdf:meta`, pdfData: `${NS}:pdf:data`, congress: `${NS}:congress`, sessions: `${NS}:sessions`, persons: `${NS}:persons`, proposals: `${NS}:proposals`, regs: `${NS}:registrations`, mails: `${NS}:mails`, attsent: `${NS}:attsent`, attpart: `${NS}:attpart`, coauth: `${NS}:coauth`, peval: `${NS}:peval`, imgs: `${NS}:imgs`, audit: `${NS}:audit`, seq: `${NS}:seq:` };
+const K = { pdfMeta: `${NS}:pdf:meta`, pdfData: `${NS}:pdf:data`, congress: `${NS}:congress`, sessions: `${NS}:sessions`, persons: `${NS}:persons`, proposals: `${NS}:proposals`, regs: `${NS}:registrations`, mails: `${NS}:mails`, comite: `${NS}:comite`, comimg: `${NS}:comimg`, attsent: `${NS}:attsent`, attpart: `${NS}:attpart`, coauth: `${NS}:coauth`, peval: `${NS}:peval`, imgs: `${NS}:imgs`, audit: `${NS}:audit`, seq: `${NS}:seq:` };
 class UserError extends Error {}
 const fail = m => { throw new UserError(m); };
 
@@ -155,6 +155,26 @@ async function absAuthors(refs) {
     const put = {}; (res || []).forEach(a => { if (a && a.ref) { o[a.ref] = a.found ? String(a.auteurs || '') : ''; put[a.ref] = o[a.ref]; } }); if (Object.keys(put).length) await db().hset(K.coauth, put); }
   return o;
 }
+/* ---- Comité d'organisation : formulaire public (lien à code) pour enregistrer coordonnées et photo ---- */
+const comiteCode = () => sign('comite:v1').slice(0, 12);
+const cstr = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+async function comiteSubmit(ctx, code, d, photo) {
+  await rateLimit(ctx.ip, 'comite', 30, 3600);
+  const a = Buffer.from(comiteCode()), b = Buffer.from(String(code || '')); if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) fail('Lien invalide : utilisez le lien envoyé par le comité.');
+  d = d || {}; const e = { title: cstr(d.title, 20), firstName: cstr(d.firstName, 80), lastName: cstr(d.lastName, 80), role: cstr(d.role, 120), commission: cstr(d.commission, 120), institution: cstr(d.institution, 200), city: cstr(d.city, 80),
+    email: cstr(d.email, 160).toLowerCase(), phone: cstr(d.phone, 30), whatsapp: cstr(d.whatsapp, 30), note: cstr(d.note, 500), consent: !!d.consent };
+  if (!e.firstName || !e.lastName) fail('Indiquez votre prénom et votre nom.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e.email)) fail('Adresse e-mail invalide.');
+  if (!e.phone) fail('Indiquez votre numéro de téléphone.');
+  if (!e.consent) fail('Merci de cocher la case d\'accord.');
+  const all = hObj(await db().hgetall(K.comite) || {}); let id = Object.keys(all).find(k => { try { return JSON.parse(all[k]).email === e.email; } catch (x) { return false; } });
+  const prev = id ? JSON.parse(all[id]) : null; id = id || ('CM' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex'));
+  if (photo) { photo = String(photo); if (!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(photo)) fail('Photo invalide : utilisez une image JPEG ou PNG.'); if (photo.length > 450000) fail('Photo trop lourde.'); await db().hset(K.comimg, { [id]: photo }); }
+  const rec = Object.assign({}, prev || {}, e, { id, photo: !!photo || !!(prev && prev.photo), at: new Date().toISOString(), created: (prev && prev.created) || new Date().toISOString() });
+  await db().hset(K.comite, { [id]: JSON.stringify(rec) }); return { ok: true, updated: !!prev };
+}
+async function comiteList() { const o = hObj(await db().hgetall(K.comite) || {}); return Object.values(o).map(v => { try { return typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return null; } }).filter(Boolean); }
+
 const attToken = (k, id) => sign('att:' + k + ':' + id).slice(0, 22);
 async function attCongress() { const C = PROG.fixVenue(await store.getCongress() || PROG.defaultCongress()); return { congress: { name: C.name, short: C.short, venue: [C.venue, C.city].filter(Boolean).join(', ') }, sign: C.attestSign || { on: true, name: 'Pr Selka Mohammed Adil', role: 'Président de la Fédération Algérienne de Pharmacie' } }; }
 async function evalGrades() { const raw = await db().hgetall(K.peval) || {}; const o = hObj(raw), out = []; Object.keys(o).forEach(k => { const [sid, poid, pid] = k.split('|'); let v = o[k]; try { v = typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return; } out.push(Object.assign({ sid, poid, pid }, v)); }); return out; }
@@ -238,6 +258,8 @@ const PUBLIC = {
     const [S, P, C] = await Promise.all([store.sessions(), store.persons(), store.getCongress()]); const info = PROG.attestInfo(kind, id, { sessions: S || [], persons: P || [], congress: C || PROG.defaultCongress() });
     if (info.ref) { try { const A = await absAuthors([info.ref]); info.coauthors = PROG.coauthorLine(A[info.ref], info.last, info.first); } catch (e) {} }
     return Object.assign(info, await attCongress()); },
+  comiteSubmit: (ctx, code, d, photo) => comiteSubmit(ctx, code, d, photo),
+  comiteCheck: async (ctx, code) => { await rateLimit(ctx.ip, 'comchk', 120, 3600); const a = Buffer.from(comiteCode()), b = Buffer.from(String(code || '')); const C = PROG.fixVenue(await store.getCongress() || PROG.defaultCongress()); return { ok: a.length === b.length && crypto.timingSafeEqual(a, b), congress: { name: C.name, short: C.short } }; },
   evalGet: async (ctx, pid, t) => { await rateLimit(ctx.ip, 'evg', 300, 600); evalCheck(pid, t); const { C, S, P } = await evalData(); const v = PROG.evalView(C, S, P, pid);
     const mine = (await evalGrades()).filter(g => g.pid === pid), g = {}; mine.forEach(x => g[x.sid + '|' + x.poid] = { present: x.present, score: x.score, comment: x.comment || '', at: x.at }); v.grades = g; return v; },
   evalSave: async (ctx, pid, t, sid, poid, grade) => { await rateLimit(ctx.ip, 'evs', 1500, 600); evalCheck(pid, t); const { C, S, P } = await evalData();
@@ -287,6 +309,11 @@ const ADMIN = {
   evalResults: () => evalGrades(),
   attestAuthors: (a, refs) => absAuthors(refs),
   /* Suivi de l'envoi des attestations (par attestation) et liste des participants effectifs */
+  comiteLink: () => comiteCode(),
+  comiteList: () => comiteList(),
+  comitePhotos: async (a, ids) => { const L = (Array.isArray(ids) ? ids : []).map(String).filter(x => /^CM[a-z0-9]{4,30}$/.test(x)).slice(0, 200); if (!L.length) return {}; const v = await db().hmget(K.comimg, ...L), o = {}; L.forEach((k, i) => { const x = Array.isArray(v) ? v[i] : (v && v[k]); if (x) o[k] = x; }); return o; },
+  comiteDelete: async (a, id) => { id = String(id || ''); await db().hdel(K.comite, id); await db().hdel(K.comimg, id); return true; },
+  comiteSave: async (a, rec) => { const id = String(rec && rec.id || ''); const o = hObj(await db().hgetall(K.comite) || {}); if (!o[id]) fail('Fiche introuvable.'); const prev = JSON.parse(o[id]); const n = Object.assign(prev, { title: cstr(rec.title, 20), firstName: cstr(rec.firstName, 80), lastName: cstr(rec.lastName, 80), role: cstr(rec.role, 120), commission: cstr(rec.commission, 120), institution: cstr(rec.institution, 200), city: cstr(rec.city, 80), email: cstr(rec.email, 160).toLowerCase(), phone: cstr(rec.phone, 30), whatsapp: cstr(rec.whatsapp, 30), order: +rec.order || 0 }); await db().hset(K.comite, { [id]: JSON.stringify(n) }); return n; },
   attStatus: async () => { const o = hObj(await db().hgetall(K.attsent) || {}), r = {}; Object.keys(o).forEach(k => { try { r[k] = typeof o[k] === 'string' ? JSON.parse(o[k]) : o[k]; } catch (e) {} }); return r; },
   attMark: async (a, kind, list, channel) => { if (!PROG.ATTEST[kind]) fail('Type d\'attestation inconnu.'); const suf = channel === 'wa' ? ':wa' : ''; const put = {}; (Array.isArray(list) ? list : []).slice(0, 200).forEach(x => { const id = String(x && x.id || ''); if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return;
     put[kind + ':' + id + suf] = JSON.stringify({ st: x.ok ? 'envoye' : 'echec', at: new Date().toISOString(), to: String(x.to || '').slice(0, 160), err: x.ok ? '' : String(x.error || '').slice(0, 300), by: String(a || '') }); });

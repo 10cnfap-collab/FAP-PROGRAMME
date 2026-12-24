@@ -82,6 +82,7 @@ Le programme public est accessible sans connexion à l'adresse du site. Le lien 
 ## v9 — Programme en PDF et tarifs
 - Bouton « Programme PDF » sur le programme public : document A4 de tout le programme publié (page de garde, journées, salles, modérateurs, communications, index des intervenants). Le navigateur propose « Enregistrer en PDF ».
 - Visibilité : Administration > Configuration > « Programme complet en PDF » > « Bouton visible par le public ». Masqué, il reste visible pour les administrateurs connectés.
+- v35 : rubrique « Comité d'organisation » — lien public à code pour que chaque membre enregistre ses coordonnées et sa photo, annuaire admin (photos, export CSV, copie dans le livret PDF).
 - v34 : Attestations › liste des participants : import direct d'un fichier Excel (.xlsx) ou CSV, colonne « A participé » reconnue (seuls les « Oui » sont retenus).
 - v33 : Attestations — colonne WhatsApp (même texte que l'e-mail, numéro au format international, suivi « ouvert »).
 - v32 : adresse e-mail des intervenants modifiable d'un clic (Intervenants, Évaluation posters, Attestations).
