@@ -319,6 +319,8 @@ tr.clk{cursor:pointer} tr.clk:hover td{background:var(--grid)}
 .att-ok{border:2px solid #15803d;background:#f0fbf4;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}.att-ok-h{font-weight:800;color:#15803d;font-size:18px}
 .att-tab{border-collapse:collapse;width:100%;font-size:14px}.att-tab th{text-align:left;color:var(--muted);font-weight:600;padding:5px 10px 5px 0;width:170px;vertical-align:top;font-size:12.5px}.att-tab td{padding:5px 0;border-bottom:1px solid #dcefe3}
 .merci{background:#e11d2a;color:#fff;border-radius:14px;padding:14px 18px;font-weight:800;font-size:clamp(17px,2.6vw,24px);text-align:center;box-shadow:0 6px 20px rgba(225,29,42,.25);display:flex;flex-direction:column;gap:4px}.merci small{font-weight:500;font-size:13.5px;opacity:.92}
+.em-link{border:0;background:none;padding:1px 0;cursor:pointer;color:inherit;font:inherit;text-align:left;border-bottom:1px dashed transparent}.em-link:hover{border-bottom-color:var(--fap,#0e87ce);color:var(--fap,#0e87ce)}.em-pen{opacity:.35;font-size:11px}.em-link:hover .em-pen{opacity:1}
+.em-box{display:inline-flex;gap:4px;align-items:center}.em-in{width:220px;padding:4px 8px;font-size:13px}
 .feetable{width:100%;border-collapse:collapse}.feetable th,.feetable td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}.feetable th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}.feetable td:not(:first-child),.feetable th:not(:first-child){text-align:right}
 .regtypes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.regtype{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-weight:600;background:var(--card,#fff)}.regtype:has(input:checked){border-color:var(--accent,#0a72b3);box-shadow:inset 0 0 0 1px var(--accent,#0a72b3);background:var(--tint,#e8f2fb)}.regtype input{accent-color:var(--accent,#0a72b3)}
 .badgecard{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;color:#111;max-width:560px;width:100%;box-shadow:0 2px 10px rgba(0,0,0,.06)}
@@ -1000,7 +1002,7 @@ function viewLogin(){
     <div><label class="lbl" for="lg-pw">Mot de passe</label><input class="in" id="lg-pw" type="password" autocomplete="current-password"></div>
     <div id="lg-err"></div><div class="row"><button class="btn" data-act="login">Se connecter</button></div></div></div>`;
 }
-const APP_VERSION="v31";
+const APP_VERSION="v32";
 function viewAdmin(){
   const nc=ISSUES.filter(i=>i.level==="critique").length;
   return `<div class="wrap admin"><nav class="rail" aria-label="Administration">${TABS.map(([k,l])=>`<button data-act="tab" data-v="${k}" aria-current="${S.tab===k}">${l}${k==="builder"&&nc?`<span class="badge">${nc}</span>`:""}${k==="proposals"&&newProps()?`<span class="badge" style="background:var(--royal)">${newProps()}</span>`:""}</button>`).join("")}
@@ -1136,6 +1138,13 @@ function aSessions(){
 }
 
 /* ---- Intervenants ---- */
+/* E-mail d'un intervenant modifiable sur place (clic → champ → Entrée pour enregistrer, Échap pour annuler) */
+function emailCell(pid){ const p=pmap()[pid]; if(!p) return "—";
+  if(S.emEdit===pid) return `<span class="em-box"><input class="in em-in" id="em-in" type="email" value="${esc(p.email||"")}" placeholder="adresse e-mail" data-pid="${esc(pid)}" autocomplete="off"><button class="btn sm" data-act="emsave" data-v="${esc(pid)}">OK</button><button class="btn subtle sm" data-act="emcancel">✕</button></span>`;
+  return `<button type="button" class="em-link" data-act="emedit" data-v="${esc(pid)}" title="Cliquer pour modifier l'adresse e-mail">${p.email?esc(p.email):`<span style="color:#b4141f">+ ajouter un e-mail</span>`} <span class="em-pen" aria-hidden="true">✎</span></button>`; }
+async function emSave(pid){ const inp=$("#em-in"); if(!inp) return; const v=inp.value.trim(); if(v&&!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) return toast("Adresse e-mail invalide.");
+  const p=clone(pmap()[pid]); if(!p) return; if((p.email||"")===v){ S.emEdit=null; render(); return; } p.email=v;
+  try{ const n=await api.savePerson(p); const L=S.data.persons, i=L.findIndex(x=>x.id===n.id); if(i>=0) L[i]=n; S.emEdit=null; S.dataVer=(S.dataVer||0)+1; recompute(); render(); toast("E-mail de "+P.displayName(n)+" enregistré."); }catch(e){ toast(e.message,6000); } }
 function aPeople(){
   const q=(S.pq||"").toLowerCase(), roles={}; sessionsActive().forEach(s=>P.peopleOf(s).forEach(x=>{ (roles[x.id]=roles[x.id]||[]).push(x.role); }));
   const busy={}; ISSUES.filter(i=>i.code==="personne2").forEach(i=>{ (S.data.persons||[]).forEach(p=>{ if(i.message.startsWith(P.displayName(p)+" ")) busy[p.id]=true; }); });
@@ -1147,7 +1156,7 @@ function aPeople(){
    <div class="tw"><table><thead><tr><th>Nom</th><th>Établissement</th><th>Rôles au congrès</th><th>Contact (interne)</th><th>Public</th></tr></thead><tbody>
    ${L.map(p=>{ const r=roles[p.id]||[]; const cnt={}; r.forEach(x=>cnt[x]=(cnt[x]||0)+1);
      return `<tr class="clk" data-act="person" data-v="${esc(p.id)}"><td><b>${esc(P.displayName(p))}</b>${busy[p.id]?` <span class="issue-c small">⚠ conflit horaire</span>`:""}<div class="small muted">${esc(p.func||"")}</div></td><td class="small">${esc(p.institution||"—")}<div class="muted">${esc([p.city,p.country].filter(Boolean).join(", "))}</div></td>
-     <td class="small">${Object.entries(cnt).map(([k,v])=>`${esc(k)}${v>1?" ×"+v:""}`).join(", ")||`<span class="muted">Aucune affectation</span>`}</td><td class="small">${esc(p.email||"—")}<div class="muted">${esc(p.phone||"")}</div></td><td>${p.visible?"Oui":"Non"}</td></tr>`; }).join("")||`<tr><td colspan="5" class="empty">Aucune fiche. Ajoutez une personne ou chargez la démonstration.</td></tr>`}
+     <td class="small">${Object.entries(cnt).map(([k,v])=>`${esc(k)}${v>1?" ×"+v:""}`).join(", ")||`<span class="muted">Aucune affectation</span>`}</td><td class="small">${emailCell(p.id)}<div class="muted">${esc(p.phone||"")}</div></td><td>${p.visible?"Oui":"Non"}</td></tr>`; }).join("")||`<tr><td colspan="5" class="empty">Aucune fiche. Ajoutez une personne ou chargez la démonstration.</td></tr>`}
    </tbody></table></div>`;
 }
 
@@ -1286,7 +1295,7 @@ function aPeval(){
    ${!Object.keys(evs).length?`<div class="notice warn">Aucun évaluateur n'est désigné. Ouvrez chaque session posters (Constructeur ou Sessions) et renseignez le champ <b>« Évaluateurs du jury »</b>.</div>`:""}
    <details class="card" open><summary><b>Évaluateurs et liens personnels</b> <span class="small muted">· chaque lien ne donne accès qu'aux sessions de l'évaluateur</span></summary>
      <div class="tw" style="margin-top:8px"><table><thead><tr><th>Évaluateur</th><th>Session(s)</th><th>Avancement</th><th>Lien d'évaluation</th></tr></thead><tbody>
-     ${Object.keys(evs).sort((a,b)=>name(a).localeCompare(name(b),"fr")).map(pid=>{ const [d,t]=progress(pid), lk=S.pevL[pid]?evalLink(pid,S.pevL[pid]):""; return `<tr><td><b>${esc(name(pid))}</b><div class="tiny muted">${esc((pm[pid]||{}).email||"sans e-mail")}</div></td><td class="small">${evs[pid].map(s=>esc(P.codeOf(s)||s.title||"")).join(", ")}</td><td class="mono small">${d} / ${t}</td>
+     ${Object.keys(evs).sort((a,b)=>name(a).localeCompare(name(b),"fr")).map(pid=>{ const [d,t]=progress(pid), lk=S.pevL[pid]?evalLink(pid,S.pevL[pid]):""; return `<tr><td><b>${esc(name(pid))}</b><div class="small">${emailCell(pid)}</div></td><td class="small">${evs[pid].map(s=>esc(P.codeOf(s)||s.title||"")).join(", ")}</td><td class="mono small">${d} / ${t}</td>
        <td>${lk?`<div class="row" style="gap:6px"><button class="btn subtle sm" data-act="pevcopy" data-v="${esc(lk)}">Copier le lien</button><a class="btn subtle sm" href="${esc(lk)}" target="_blank" rel="noopener">Ouvrir</a></div>`:`<span class="tiny muted">…</span>`}</td></tr>`; }).join("")}</tbody></table></div></details>
    <div class="card stack"><div class="row" style="gap:8px;flex-wrap:wrap"><h3 style="font-size:16px;margin:0">Classement</h3><span class="tiny muted">moyenne des notes du jury, ordre décroissant ; les absents ne sont pas classés</span><span class="spacer"></span>
      <select class="sel" id="pev-f" style="width:auto"><option value="">Toutes les sessions</option>${L.map(s=>`<option value="${esc(s.id)}"${f===s.id?" selected":""}>${esc((P.codeOf(s)?P.codeOf(s)+" · ":"")+(s.title||""))}</option>`).join("")}</select></div>
@@ -1419,7 +1428,7 @@ function aAttest(){
      <div class="tw"><table><thead><tr><th style="width:26px"><input type="checkbox" id="at-all" aria-label="Tout cocher"${L.length&&nSel===L.length?" checked":""}></th><th>Nom (tel qu'imprimé)</th><th>${k==="participant"?"Inscription":"Session"}</th>${k==="poster"?"<th>Jury</th>":""}${k==="participant"?"<th>Présence</th>":""}<th>E-mail</th><th>Envoi</th><th></th></tr></thead><tbody>
        ${L.slice(0,600).map(x=>`<tr${sel.has(x.id)?' style="background:#fff8f0"':""}><td><input type="checkbox" data-atsel="${esc(x.id)}"${sel.has(x.id)?" checked":""}${x.email?"":" disabled"}></td><td><b>${esc(x.name)}</b>${x.extra?`<div class="tiny muted">${esc(x.extra)}</div>`:""}</td><td class="small">${esc(x.cat)}</td>
          ${k==="poster"?`<td class="small">${jur(x)}</td>`:""}${k==="participant"?`<td class="small">${x.listed?`<span style="color:#15803d">liste</span>`:""}${x.listed&&x.present?" · ":""}${x.present?`<span style="color:#15803d">accueil</span>`:""}${!x.listed&&!x.present?`<span class="muted">—</span>`:""}</td>`:""}
-         <td class="small">${x.email?esc(x.email):`<span style="color:#b4141f">sans e-mail</span>`}</td><td>${badge(x)}</td>
+         <td class="small">${k==="participant"?(x.email?esc(x.email):`<span style="color:#b4141f">sans e-mail</span>`):emailCell(x.pid)}</td><td>${badge(x)}</td>
          <td style="white-space:nowrap">${x.email?`<button class="btn subtle sm" data-act="atsend" data-v="${esc(x.id)}" title="Envoyer l'attestation par e-mail">✉ Envoyer</button>`:""}<button class="btn subtle sm" data-act="atdl" data-v="${esc(x.id)}">⤓ PDF</button><button class="btn subtle sm" data-act="atlink" data-v="${esc(x.id)}">Lien</button></td></tr>`).join("")}
        ${L.length>600?`<tr><td colspan="8" class="small muted">… ${L.length-600} autre(s) : affinez les filtres.</td></tr>`:""}${!L.length?`<tr><td colspan="8" class="small muted">Aucune attestation pour ces filtres.</td></tr>`:""}</tbody></table></div></div>`;
 }
@@ -1742,7 +1751,7 @@ function modal(html,stacked){
 function closeModal(){ if(typeof stopScan==="function") stopScan(); const m=$$("#layer .scrim.stacked"); if(m.length) m[m.length-1].remove(); else closeAll(); }
 function closeAll(){ if(ED&&$(".drawer")){ readEditor(); if(JSON.stringify(ED.s)!==ED.orig&&!closeAll.confirm){ closeAll.confirm=true; toast("Modifications non enregistrées : cliquez à nouveau sur Fermer pour les abandonner."); setTimeout(()=>closeAll.confirm=false,4000); return; } }
   closeAll.confirm=false; $("#layer").innerHTML=""; ED=null; }
-document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&$("#layer").innerHTML){ $("#layer .scrim.stacked")?closeModal():closeAll(); } });
+document.addEventListener("keydown",e=>{ if(e.target&&e.target.id==="em-in"){ if(e.key==="Enter"){ e.preventDefault(); emSave(e.target.dataset.pid); return; } if(e.key==="Escape"){ S.emEdit=null; render(); return; } } if(e.key==="Escape"&&$("#layer").innerHTML){ $("#layer .scrim.stacked")?closeModal():closeAll(); } });
 
 /* ======================= Données : chargement et mises à jour locales ======================= */
 function replaceSession(n){ const L=S.data.sessions, i=L.findIndex(x=>x.id===n.id); if(i>=0) L[i]=n; else L.push(n); }
@@ -1858,6 +1867,9 @@ document.addEventListener("click",async e=>{
       try{ await api.saveSession(n); ok++; }catch(err){ ko.push({id,error:err.message}); } }
     S.sel.clear(); await reload(); render(); toast(`${ok} session(s) reportée(s)${ko.length?` · ${ko.length} refusée(s) : ${ko[0].error}`:""}. Vérifiez les conflits éventuels.`,ko.length?9000:6000); return; }
   if(a==="lusave"){ const c=clone(C()); c.lunchInfo={show:$("#lu-show").checked,from:$("#lu-from").value,to:$("#lu-to").value,pauseFrom:$("#lu-pf").value,pauseTo:$("#lu-pt").value}; try{ await api.saveCongress(c); await reload(); render(); toast("Horaires du déjeuner enregistrés. Régénérez le PDF pour les y faire figurer.",6000); }catch(e){ toast(e.message,6000); } return; }
+  if(a==="emedit"){ S.emEdit=v; render(); const i=$("#em-in"); if(i){ i.focus(); i.select(); } return; }
+  if(a==="emcancel"){ S.emEdit=null; render(); return; }
+  if(a==="emsave"){ return emSave(v); }
   if(a==="rgdups"){ S.rgD=!S.rgD; render(); return; }
   if(a==="simreal"){ S.simNow=null; render(); return; }
   if(a==="ev"||a==="psession"){ if(S.mode==="public"||(S.mode==="admin"&&S.tab==="apercu")) pubSessionModal(v); return; }
