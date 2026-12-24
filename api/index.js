@@ -288,8 +288,8 @@ const ADMIN = {
   attestAuthors: (a, refs) => absAuthors(refs),
   /* Suivi de l'envoi des attestations (par attestation) et liste des participants effectifs */
   attStatus: async () => { const o = hObj(await db().hgetall(K.attsent) || {}), r = {}; Object.keys(o).forEach(k => { try { r[k] = typeof o[k] === 'string' ? JSON.parse(o[k]) : o[k]; } catch (e) {} }); return r; },
-  attMark: async (a, kind, list) => { if (!PROG.ATTEST[kind]) fail('Type d\'attestation inconnu.'); const put = {}; (Array.isArray(list) ? list : []).slice(0, 200).forEach(x => { const id = String(x && x.id || ''); if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return;
-    put[kind + ':' + id] = JSON.stringify({ st: x.ok ? 'envoye' : 'echec', at: new Date().toISOString(), to: String(x.to || '').slice(0, 160), err: x.ok ? '' : String(x.error || '').slice(0, 300), by: String(a || '') }); });
+  attMark: async (a, kind, list, channel) => { if (!PROG.ATTEST[kind]) fail('Type d\'attestation inconnu.'); const suf = channel === 'wa' ? ':wa' : ''; const put = {}; (Array.isArray(list) ? list : []).slice(0, 200).forEach(x => { const id = String(x && x.id || ''); if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return;
+    put[kind + ':' + id + suf] = JSON.stringify({ st: x.ok ? 'envoye' : 'echec', at: new Date().toISOString(), to: String(x.to || '').slice(0, 160), err: x.ok ? '' : String(x.error || '').slice(0, 300), by: String(a || '') }); });
     if (Object.keys(put).length) await db().hset(K.attsent, put); return true; },
   attPartGet: async () => Object.keys(hObj(await db().hgetall(K.attpart) || {})),
   attPartSet: async (a, ids, replace) => { const L = (Array.isArray(ids) ? ids : []).map(String).filter(x => /^[A-Za-z0-9_-]{1,40}$/.test(x)).slice(0, 5000);

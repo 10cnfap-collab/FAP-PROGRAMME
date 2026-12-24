@@ -82,6 +82,7 @@ Le programme public est accessible sans connexion à l'adresse du site. Le lien 
 ## v9 — Programme en PDF et tarifs
 - Bouton « Programme PDF » sur le programme public : document A4 de tout le programme publié (page de garde, journées, salles, modérateurs, communications, index des intervenants). Le navigateur propose « Enregistrer en PDF ».
 - Visibilité : Administration > Configuration > « Programme complet en PDF » > « Bouton visible par le public ». Masqué, il reste visible pour les administrateurs connectés.
+- v33 : Attestations — colonne WhatsApp (même texte que l'e-mail, numéro au format international, suivi « ouvert »).
 - v32 : adresse e-mail des intervenants modifiable d'un clic (Intervenants, Évaluation posters, Attestations).
 - v31 : envois d'e-mails espacés (2,5 s entre paquets de 5).
 - v30 : Attestations — envoi direct individuel ou groupé (cocher, 50 premières non envoyées), statut d'envoi par attestation (non envoyé / envoyé / échec) et filtre, colonne Jury pour les posters (présent / absent / note) et filtre, import de la liste des participants effectifs (n°, e-mail, téléphone ou nom) ; programme public sans grisé ; bandeau rouge « Merci pour votre participation » après le congrès.
