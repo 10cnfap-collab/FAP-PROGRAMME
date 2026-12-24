@@ -449,6 +449,8 @@ if(LIVE){
   api.comiteList=async()=>Object.values(ls.get("comite")||{});
   api.comitePhotos=async ids=>{ const im=ls.get("comimg")||{}, o={}; (ids||[]).forEach(k=>{ if(im[k]) o[k]=im[k]; }); return o; };
   api.comiteDelete=async id=>{ const m=ls.get("comite")||{}, im=ls.get("comimg")||{}; delete m[id]; delete im[id]; ls.set("comite",m); ls.set("comimg",im); return true; };
+  api.attNotes=async()=>ls.get("attnote")||{};
+  api.attNoteSet=async(k,id,t)=>{ const m=ls.get("attnote")||{}; if(t) m[k+":"+id]=t; else delete m[k+":"+id]; ls.set("attnote",m); return t; };
   api.attStatus=async()=>ls.get("attsent")||{};
   api.attMark=async(kind,list,ch)=>{ const m=ls.get("attsent")||{}; (list||[]).forEach(x=>m[kind+":"+x.id+(ch==="wa"?":wa":"")]={st:x.ok?"envoye":"echec",at:new Date().toISOString(),to:x.to||"",err:x.ok?"":x.error||""}); ls.set("attsent",m); return true; };
   api.attPartGet=async()=>ls.get("attpart")||[];
@@ -456,7 +458,7 @@ if(LIVE){
   api.attestAuthors=async refs=>{ const o={}; (refs||[]).forEach((r,i)=>o[r]=i%2?"":"Auteur Principal¹, Haddad S.², Benali M.¹ et Ouali K.³"); return o; };
   api.attestTokens=async(kind,ids)=>{ const o={}; (ids||[]).forEach(id=>o[id]="demo"+kind+String(id).toLowerCase()); return o; };
   api.attestGet=async(kind,id,t)=>{ if(t!=="demo"+kind+String(id).toLowerCase()) throw new Error("Lien d'attestation invalide."); const st=await api.getState(); const c=st.congress;
-    const info=P.attestInfo(kind,id,st,kind==="participant"?(st.registrations||ls.get("regs")||[]).find(r=>r.id===id):null); if(info.ref) info.coauthors=P.coauthorLine((await api.attestAuthors([info.ref]))[info.ref],info.last,info.first);
+    const info=P.attestInfo(kind,id,st,kind==="participant"?(st.registrations||ls.get("regs")||[]).find(r=>r.id===id):null); const nt=(ls.get("attnote")||{})[kind+":"+id]; if(nt) info.note=nt; if(info.ref) info.coauthors=P.coauthorLine((await api.attestAuthors([info.ref]))[info.ref],info.last,info.first);
     return Object.assign(info,{congress:{name:c.name,short:c.short}}); };
   api.evalLinks=async()=>{ const o={}; (await api.getState()).sessions.filter(s=>s.type==="posters").forEach(s=>(s.evaluators||[]).forEach(pid=>o[pid]="demo"+pid.toLowerCase()+"tok")); return o; };
   api.evalGet=async(pid,t)=>{ if(t!=="demo"+String(pid).toLowerCase()+"tok") throw new Error("Lien d'évaluation invalide. Utilisez le lien reçu par e-mail."); const st=await api.getState(), v=P.evalView(st.congress,st.sessions,st.persons,pid), g={}; Object.entries(ls.get("peval")||{}).forEach(([k,x])=>{ const [sid,poid,p]=k.split("|"); if(p===pid) g[sid+"|"+poid]=x; }); v.grades=g; return v; };
@@ -1010,7 +1012,7 @@ function viewLogin(){
     <div><label class="lbl" for="lg-pw">Mot de passe</label><input class="in" id="lg-pw" type="password" autocomplete="current-password"></div>
     <div id="lg-err"></div><div class="row"><button class="btn" data-act="login">Se connecter</button></div></div></div>`;
 }
-const APP_VERSION="v35";
+const APP_VERSION="v36";
 function viewAdmin(){
   const nc=ISSUES.filter(i=>i.level==="critique").length;
   return `<div class="wrap admin"><nav class="rail" aria-label="Administration">${TABS.map(([k,l])=>`<button data-act="tab" data-v="${k}" aria-current="${S.tab===k}">${l}${k==="builder"&&nc?`<span class="badge">${nc}</span>`:""}${k==="proposals"&&newProps()?`<span class="badge" style="background:var(--royal)">${newProps()}</span>`:""}</button>`).join("")}
@@ -1343,23 +1345,25 @@ function viewAttest(){
       <table class="att-tab"><tr><th>Document</th><td>${esc(ATT_KINDS[A.kind])}</td></tr><tr><th>Bénéficiaire</th><td><b>${esc(A.name)}</b></td></tr>
       ${A.coauthors?`<tr><th>Co-auteurs</th><td>${esc(A.coauthors.replace(/^Co-auteurs? : /,""))}</td></tr>`:""}
       ${A.extra?`<tr><th>Communication</th><td>${esc(A.extra)}</td></tr>`:""}
+      ${A.note?`<tr><th>Mention</th><td>${esc(A.note)}</td></tr>`:""}
       ${se?`<tr><th>Session</th><td>${esc(se.code?se.code+" · ":"")}${esc(se.title||"")}<div class="tiny muted">${esc(fmtDay(se.day,{weekday:"long",day:"numeric",month:"long",year:"numeric"}))} · ${esc(se.start)}–${esc(se.end)}${se.room?" · "+esc(se.room):""}</div></td></tr>`:""}
       ${A.ref?`<tr><th>Inscription</th><td class="mono">${esc(A.ref)}</td></tr>`:""}
       <tr><th>Code de vérification</th><td class="mono"><b>${esc(attCode(A.tok))}</b></td></tr></table>
       <div class="row" style="gap:8px;flex-wrap:wrap">${A.sid?`<a class="btn ghost sm" href="${esc(appBase()+"?session="+encodeURIComponent(A.sid))}">Voir cette session dans le programme en ligne</a>`:`<a class="btn ghost sm" href="${esc(appBase())}">Voir le programme en ligne</a>`}<button class="btn sm" data-act="attpdf">⤓ Télécharger l'attestation (PDF)</button></div></div>
     <div class="att-prev"><img src="assets/attestation-${esc(A.kind)}.jpg" alt="${esc(ATT_KINDS[A.kind])}">
-      <div class="att-name" style="top:${(ATT_BOX.y0/595.8*100).toFixed(2)}%;height:${((ATT_BOX.y1-ATT_BOX.y0)/595.8*100).toFixed(2)}%"><b style="font-size:${fs}cqw">${esc(A.name)}</b>${A.coauthors?`<small>${esc(A.coauthors)}</small>`:""}${A.extra?`<i>${esc(A.extra)}</i>`:""}</div></div>
+      <div class="att-name" style="top:${(ATT_BOX.y0/595.8*100).toFixed(2)}%;height:${((ATT_BOX.y1-ATT_BOX.y0)/595.8*100).toFixed(2)}%"><b style="font-size:${fs}cqw">${esc(A.name)}</b>${A.coauthors?`<small>${esc(A.coauthors)}</small>`:""}${A.extra?`<i>${esc(A.extra)}</i>`:""}${A.note?`<small style="color:#5C0F2A">${esc(A.note)}</small>`:""}</div></div>
     <p class="tiny muted">Le PDF est généré dans votre navigateur, au format A4 paysage, prêt à imprimer. Son QR code renvoie à cette page de vérification.</p></div></div>`;
 }
 /* Pages d'attestation (une par élément) : nom, titre de la communication, signature électronique + QR code de vérification */
 function attPage(A,sign){
   /* nom (1er auteur), ligne des co-auteurs en petit, puis titre de la communication — tailles réduites si le texte est long */
-  const H=ATT_BOX.y1-ATT_BOX.y0, co=A.coauthors||"";
+  const H=ATT_BOX.y1-ATT_BOX.y0, co=A.coauthors||"", nt=A.note||"";
   let nfs=A.name.length>40?22:A.name.length>30?25:28, ex=A.extra?(A.extra.length>140?9:A.extra.length>80?10:11):0, cf=co?(co.length>150?7:co.length>100?7.5:8.5):0;
-  const hOf=()=>nfs*1.15+(cf?cf*1.25*Math.ceil(co.length/(662/(cf*.5)))+2:0)+(ex?ex*1.25*Math.ceil(A.extra.length/(662/(ex*.5)))+4:0);
-  while(hOf()>H&&nfs>18){ nfs-=1; ex=Math.max(8,ex-.4); cf=cf?Math.max(6.5,cf-.25):0; }
+  let nf=nt?(nt.length>120?7.5:8.5):0;
+  const hOf=()=>nfs*1.15+(cf?cf*1.25*Math.ceil(co.length/(662/(cf*.5)))+2:0)+(ex?ex*1.25*Math.ceil(A.extra.length/(662/(ex*.5)))+4:0)+(nf?nf*1.25*Math.ceil(nt.length/(662/(nf*.5)))+3:0);
+  while(hOf()>H&&nfs>18){ nfs-=1; ex=Math.max(8,ex-.4); cf=cf?Math.max(6.5,cf-.25):0; nf=nf?Math.max(6.5,nf-.25):0; }
   const top=ATT_BOX.y0+Math.max(1,(H-hOf())/2);
-  const out=[{absolutePosition:{x:90,y:top},table:{widths:[662],body:[[{stack:[{text:A.name,fontSize:nfs,bold:true,color:ATT_BOX.color,alignment:"center"},co?{text:co,fontSize:cf,color:"#6E6166",alignment:"center",margin:[0,1,0,0]}:"",A.extra?{text:A.extra,fontSize:ex,italics:true,color:"#3b2a30",alignment:"center",margin:[0,3,0,0]}:""]}]]},layout:"noBorders"}];
+  const out=[{absolutePosition:{x:90,y:top},table:{widths:[662],body:[[{stack:[{text:A.name,fontSize:nfs,bold:true,color:ATT_BOX.color,alignment:"center"},co?{text:co,fontSize:cf,color:"#6E6166",alignment:"center",margin:[0,1,0,0]}:"",A.extra?{text:A.extra,fontSize:ex,italics:true,color:"#3b2a30",alignment:"center",margin:[0,3,0,0]}:"",nt?{text:nt,fontSize:nf,color:"#5C0F2A",alignment:"center",margin:[0,3,0,0]}:""]}]]},layout:"noBorders"}];
   if(sign&&sign.on!==false&&A.link){
     out.push({absolutePosition:{x:300,y:ATT_SIGN.y},table:{widths:[426],body:[[{stack:[{text:"Le Président de la FAP — signé électroniquement",fontSize:7.5,color:"#6E6166",alignment:"right"},{text:sign.name,fontSize:12,bold:true,color:ATT_BOX.color,alignment:"right"},{text:sign.role,fontSize:7,color:"#6E6166",alignment:"right"},
       {text:[{text:"Vérification : scannez le QR code · code ",color:"#6E6166"},{text:attCode(A.tok),bold:true,color:ATT_BOX.color}],fontSize:7,alignment:"right",margin:[0,3,0,0]},{text:A.date?"Délivrée le "+A.date:"",fontSize:6.5,color:"#8a7d82",alignment:"right"}]}]]},layout:"noBorders"});
@@ -1389,6 +1393,8 @@ function attList(kind){
     return Object.assign(u,{present:null,jury,cat:(u.session.code?u.session.code+" · ":"")+fmtDay(u.session.day,{day:"numeric",month:"short"})+" "+u.session.start}); });
 }
 const atStat=(k,id)=>(S.atSt||{})[k+":"+id]||null;
+const atNote=(k,id)=>(S.atNotes||{})[k+":"+id]||"";
+const atNoteHint=(k,x)=>k==="poster"?(()=>{ const s=sessionsAll().find(y=>y.id===x.sid), po=s&&(s.posters||[]).find(p=>String(p.id).replace(/[^A-Za-z0-9-]/g,"")===x.cid); return (po&&po.board?"Poster n° "+String(po.board).replace(/^P/i,"")+" · ":"")+"Encadreur : "; })():"";
 const atWaStat=(k,id)=>(S.atSt||{})[k+":"+id+":wa"]||null;
 /* Numéro WhatsApp au format international (Algérie par défaut : 0XXXXXXXXX -> 213XXXXXXXXX) */
 function waNum(x){ let n=""; if(x.reg){ const r=x.reg; n=r.whatsapp==="non"&&r.whatsappNo?r.whatsappNo:(r.phone||r.whatsappNo||""); } else { const p=pmap()[x.pid]||{}; n=p.whatsapp||p.phone||""; }
@@ -1396,7 +1402,7 @@ function waNum(x){ let n=""; if(x.reg){ const r=x.reg; n=r.whatsapp==="non"&&r.w
 function atFiltered(k){
   const q=String(S.atQ||"").toLowerCase(), f=S.atF||{}, all=attList(k);
   return all.filter(x=>{
-    if(q&&!(x.name+" "+x.email+" "+x.id+" "+(x.extra||"")).toLowerCase().includes(q)) return false;
+    if(q&&!(x.name+" "+x.email+" "+x.id+" "+(x.extra||"")+" "+(x.ref||"")+" "+atNote(k,x.id)).toLowerCase().includes(q)) return false;
     if(k==="participant"){ const pf=f.part||(S.atPart&&S.atPart.length?"liste":"tous"); if(pf==="liste"&&!x.listed) return false; if(pf==="accueil"&&!x.present) return false; if(pf==="les2"&&!(x.listed||x.present)) return false; }
     if(k==="poster"&&f.jury){ const j=x.jury||{st:"none"}; if(f.jury==="present"&&j.st!=="present") return false; if(f.jury==="note"&&!(j.st==="present"&&j.avg!=null)) return false; if(f.jury==="absent"&&j.st!=="absent") return false; if(f.jury==="none"&&j.st!=="none") return false; }
     if(f.env==="wa"&&!atWaStat(k,x.id)) return false; if(f.env==="nowa"&&atWaStat(k,x.id)) return false;
@@ -1405,7 +1411,7 @@ function atFiltered(k){
 }
 function aAttest(){
   const k=S.atK||"participant", sg=attSign(), f=S.atF||{};
-  if(!S.atSt&&!S.atStLoading){ S.atStLoading=true; Promise.all([api.attStatus().catch(()=>({})),api.attPartGet().catch(()=>[])]).then(([a,b])=>{ S.atSt=a||{}; S.atPart=b||[]; S.atStLoading=false; render(); }); }
+  if(!S.atSt&&!S.atStLoading){ S.atStLoading=true; Promise.all([api.attStatus().catch(()=>({})),api.attPartGet().catch(()=>[]),api.attNotes().catch(()=>({}))]).then(([a,b,c])=>{ S.atSt=a||{}; S.atPart=b||[]; S.atNotes=c||{}; S.atStLoading=false; render(); }); }
   if(k==="poster"&&!S.pevR&&!S.pevLoading){ S.pevLoading=true; api.evalResults().then(x=>{ S.pevR=x; S.pevLoading=false; render(); }).catch(()=>{ S.pevLoading=false; }); }
   const L=atFiltered(k), sel=S.atSel=S.atSel||new Set(), nSel=L.filter(x=>sel.has(x.id)).length, run=S.atRun;
   const cnt=st=>attList(k).filter(x=>{ const s=atStat(k,x.id); return st==="non"?!(s&&s.st==="envoye"):s&&s.st===st; }).length;
@@ -1439,7 +1445,9 @@ function aAttest(){
        <button class="btn sm" data-act="atsend" data-v="sel"${nSel&&!(run&&!run.done)?"":" disabled"}>✉ Envoyer aux ${nSel} cochée(s)</button></div>
      ${run?`<div class="notice ${run.done?(run.failed?"warn":"info"):"info"} small">${run.done?"Envoi terminé":"Envoi en cours…"} · <b>${run.sent}</b> envoyé(s) · ${run.failed} échec(s) / ${run.total}${run.lastErr?` · motif : ${esc(run.lastErr)}`:""} ${run.done?"":`<button class="btn subtle sm" data-act="atstop">Arrêter</button>`}</div>`:""}
      <div class="tw"><table><thead><tr><th style="width:26px"><input type="checkbox" id="at-all" aria-label="Tout cocher"${L.length&&nSel===L.length?" checked":""}></th><th>Nom (tel qu'imprimé)</th><th>${k==="participant"?"Inscription":"Session"}</th>${k==="poster"?"<th>Jury</th>":""}${k==="participant"?"<th>Présence</th>":""}<th>E-mail</th><th>Envoi</th><th>WhatsApp</th><th></th></tr></thead><tbody>
-       ${L.slice(0,600).map(x=>`<tr${sel.has(x.id)?' style="background:#fff8f0"':""}><td><input type="checkbox" data-atsel="${esc(x.id)}"${sel.has(x.id)?" checked":""}${x.email?"":" disabled"}></td><td><b>${esc(x.name)}</b>${x.extra?`<div class="tiny muted">${esc(x.extra)}</div>`:""}</td><td class="small">${esc(x.cat)}</td>
+       ${L.slice(0,600).map(x=>`<tr${sel.has(x.id)?' style="background:#fff8f0"':""}><td><input type="checkbox" data-atsel="${esc(x.id)}"${sel.has(x.id)?" checked":""}${x.email?"":" disabled"}></td><td><b>${esc(x.name)}</b>${x.extra?`<div class="tiny muted">${esc(x.extra)}</div>`:""}${x.ref?`<div class="tiny mono muted">${esc(x.ref)}</div>`:""}
+           ${S.atNoteEdit===x.id?`<div class="em-box" style="margin-top:4px"><input class="in em-in" id="at-note-in" data-id="${esc(x.id)}" value="${esc(atNote(k,x.id)||atNoteHint(k,x))}" style="width:320px" placeholder="ex. Encadreur : Pr … · Co-encadreur : Dr …"><button class="btn sm" data-act="atnotesave" data-v="${esc(x.id)}">OK</button><button class="btn subtle sm" data-act="atnotecancel">✕</button></div>`
+             :`<div>${atNote(k,x.id)?`<span class="tiny" style="color:#5C0F2A">✎ ${esc(atNote(k,x.id))}</span> `:""}<button type="button" class="em-link tiny" data-act="atnote" data-v="${esc(x.id)}">${atNote(k,x.id)?"modifier la mention":"+ mention (encadreur…)"}</button></div>`}</td><td class="small">${esc(x.cat)}</td>
          ${k==="poster"?`<td class="small">${jur(x)}</td>`:""}${k==="participant"?`<td class="small">${x.listed?`<span style="color:#15803d">liste</span>`:""}${x.listed&&x.present?" · ":""}${x.present?`<span style="color:#15803d">accueil</span>`:""}${!x.listed&&!x.present?`<span class="muted">—</span>`:""}</td>`:""}
          <td class="small">${k==="participant"?(x.email?esc(x.email):`<span style="color:#b4141f">sans e-mail</span>`):emailCell(x.pid)}</td><td>${badge(x)}</td>
          <td style="white-space:nowrap">${(()=>{ const n=waNum(x), w=atWaStat(k,x.id); return `<button class="btn subtle sm" data-act="atwa" data-v="${esc(x.id)}" title="${n?"Ouvrir WhatsApp vers +"+esc(n):"Aucun numéro : WhatsApp vous laissera choisir le contact"}">🟢 WhatsApp</button>${w?`<div class="tiny" style="color:#15803d">ouvert ${esc(new Date(w.at).toLocaleString("fr-FR",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}))}</div>`:n?`<div class="tiny muted">+${esc(n)}</div>`:`<div class="tiny" style="color:#b4141f">sans numéro</div>`}`; })()}</td>
@@ -1494,6 +1502,8 @@ async function atSend(k,list){
   }
   run.done=true; render(); toast(`${run.sent} attestation(s) envoyée(s)${run.failed?" · "+run.failed+" échec(s) : "+run.lastErr:""}.`,run.failed?10000:5000);
 }
+async function atNoteSave(k,id){ const i=$("#at-note-in"); if(!i) return; let t=i.value.trim(); if(/^(Poster n° \S+ · )?Encadreur :\s*$/.test(t)) t="";
+  try{ const r=await api.attNoteSet(k,id,t); S.atNotes=S.atNotes||{}; if(r) S.atNotes[k+":"+id]=r; else delete S.atNotes[k+":"+id]; S.atNoteEdit=null; render(); toast(r?"Mention enregistrée : elle figurera sur l'attestation.":"Mention retirée."); }catch(e){ toast(e.message,6000); } }
 async function atAct(a,v){
   const k=S.atK||"participant";
   if(a==="atkind"){ S.atK=v; S.atQ=""; S.atSel=new Set(); S.atF={}; if(S.atRun&&S.atRun.done) S.atRun=null; render(); return; }
@@ -1504,13 +1514,16 @@ async function atAct(a,v){
   if(a==="atimpsave"){ const R=S.atImpRes; if(!R||!R.ids.length) return; try{ const ids=v==="add"?[...new Set([...(S.atPart||[]),...R.ids])]:R.ids; await api.attPartSet(ids,true); S.atPart=ids; S.atImpRes=null; S.atF=Object.assign(S.atF||{},{part:"liste"}); render(); toast(ids.length+" participant(s) enregistré(s) dans la liste."); }catch(e){ toast(e.message); } return; }
   const all=attList(k), L=atFiltered(k), x=all.find(y=>y.id===v), sg=attSign(), today=new Date().toLocaleDateString("fr-FR",{day:"numeric",month:"long",year:"numeric"}), sel=S.atSel=S.atSel||new Set();
   if(a==="atsel"){ if(v==="none") sel.clear(); else if(v==="vis") L.filter(y=>y.email).forEach(y=>sel.add(y.id)); else { sel.clear(); L.filter(y=>y.email&&!((atStat(k,y.id)||{}).st==="envoye")).slice(0,50).forEach(y=>sel.add(y.id)); } render(); return; }
+  if(a==="atnote"){ S.atNoteEdit=v; render(); const i=$("#at-note-in"); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } return; }
+  if(a==="atnotecancel"){ S.atNoteEdit=null; render(); return; }
+  if(a==="atnotesave"){ return atNoteSave(k,v); }
   if(a==="atwa"&&x){ try{ const m=await attEnsure(k,[x.id]), msg=S.atMsg&&S.atMsg[k]||AT_MSG[k], V=atVars(k,x,attLink(k,x.id,m[x.id]));
       const txt=atFill(msg.body,V)+"\n\n— "+(C().short||"10e Congrès FAP")+" · Fédération Algérienne de Pharmacie", n=waNum(x);
       window.open("https://wa.me/"+(n||"")+"?text="+encodeURIComponent(txt),"_blank","noopener");
       S.atSt=S.atSt||{}; S.atSt[k+":"+x.id+":wa"]={st:"ouvert",at:new Date().toISOString()}; try{ await api.attMark(k,[{id:x.id,ok:true,to:n?"+"+n:""}],"wa"); }catch(e){} render(); }catch(e){ toast(e.message,6000); } return; }
   if(a==="atsend"){ const list=v==="sel"?L.filter(y=>sel.has(y.id)):(x?[x]:[]); return atSend(k,list); }
   const withLinks=async LL=>{ const m=await attEnsure(k,LL.map(y=>y.id)); let A={}; const refs=LL.map(y=>y.ref).filter(Boolean); if(refs.length){ try{ A=await api.attestAuthors(refs); }catch(e){ A={}; } }
-    return LL.map(y=>Object.assign({},y,{tok:m[y.id],link:attLink(k,y.id,m[y.id]),date:today,coauthors:y.ref?P.coauthorLine(A[y.ref],y.last,y.first):""})); };
+    return LL.map(y=>Object.assign({},y,{tok:m[y.id],link:attLink(k,y.id,m[y.id]),date:today,coauthors:y.ref?P.coauthorLine(A[y.ref],y.last,y.first):"",note:atNote(k,y.id)})); };
   if(a==="atdl"&&x){ try{ const [A]=await withLinks([x]); (await attDoc(k,[A],sg)).download(attFile(k,x.name)); }catch(e){ toast(e.message,7000); } return; }
   if(a==="atlink"&&x){ try{ const [A]=await withLinks([x]); try{ await navigator.clipboard.writeText(A.link); toast("Lien copié : "+A.link,7000); }catch(_){ prompt("Lien de l'attestation :",A.link); } }catch(e){ toast(e.message,7000); } return; }
   if(a==="atall"){ const LL=sel.size?L.filter(y=>sel.has(y.id)):L; if(!LL.length) return; toast("Génération de "+LL.length+" attestation(s)…"); try{ (await attDoc(k,await withLinks(LL),sg)).download(ATT_KINDS[k].normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^A-Za-z0-9]+/g,"_")+"_"+LL.length+".pdf"); }catch(e){ toast(e.message,7000); } return; }
@@ -1840,7 +1853,8 @@ function modal(html,stacked){
 function closeModal(){ if(typeof stopScan==="function") stopScan(); const m=$$("#layer .scrim.stacked"); if(m.length) m[m.length-1].remove(); else closeAll(); }
 function closeAll(){ if(ED&&$(".drawer")){ readEditor(); if(JSON.stringify(ED.s)!==ED.orig&&!closeAll.confirm){ closeAll.confirm=true; toast("Modifications non enregistrées : cliquez à nouveau sur Fermer pour les abandonner."); setTimeout(()=>closeAll.confirm=false,4000); return; } }
   closeAll.confirm=false; $("#layer").innerHTML=""; ED=null; }
-document.addEventListener("keydown",e=>{ if(e.target&&e.target.id==="em-in"){ if(e.key==="Enter"){ e.preventDefault(); emSave(e.target.dataset.pid); return; } if(e.key==="Escape"){ S.emEdit=null; render(); return; } } if(e.key==="Escape"&&$("#layer").innerHTML){ $("#layer .scrim.stacked")?closeModal():closeAll(); } });
+document.addEventListener("keydown",e=>{ if(e.target&&e.target.id==="at-note-in"){ if(e.key==="Enter"){ e.preventDefault(); atNoteSave(S.atK||"participant",e.target.dataset.id); return; } if(e.key==="Escape"){ S.atNoteEdit=null; render(); return; } }
+  if(e.target&&e.target.id==="em-in"){ if(e.key==="Enter"){ e.preventDefault(); emSave(e.target.dataset.pid); return; } if(e.key==="Escape"){ S.emEdit=null; render(); return; } } if(e.key==="Escape"&&$("#layer").innerHTML){ $("#layer .scrim.stacked")?closeModal():closeAll(); } });
 
 /* ======================= Données : chargement et mises à jour locales ======================= */
 function replaceSession(n){ const L=S.data.sessions, i=L.findIndex(x=>x.id===n.id); if(i>=0) L[i]=n; else L.push(n); }
@@ -1935,7 +1949,7 @@ document.addEventListener("click",async e=>{
   if(/^(rgtab|cm[a-z]+)$/.test(a)) return regComm(a,v);
   if(/^bk[a-z]+$/.test(a)) return bkAct(a,v,t);
   if(a==="simnow"){ const tm=$("#sim-time").value||"10:00"; S.simNow={day:$("#sim-day").value,min:P.toMin(tm)}; S.pubDay=S.simNow.day; render(); return; }
-  if(/^at(kind|dl|link|all|signsave|msgreset|stop|impcheck|impsave|sel|send|wa)$/.test(a)) return atAct(a,v);
+  if(/^at(kind|dl|link|all|signsave|msgreset|stop|impcheck|impsave|sel|send|wa|note|notesave|notecancel)$/.test(a)) return atAct(a,v);
   if(/^com(again|photodel|submit|copy|reload|del|photo|csv|book)$/.test(a)) return comAct(a,v,t);
   if(a==="attpdf"){ const b=t; b.disabled=true; b.textContent="Génération…"; try{ await attPdf(Object.assign({},S.att)); }catch(e){ toast(e.message,7000); } b.disabled=false; b.textContent="⤓ Télécharger l'attestation (PDF)"; return; }
   if(a==="cmallp"){ cmState().onlyPids=null; render(); return; }

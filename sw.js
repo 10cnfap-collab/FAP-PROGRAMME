@@ -3,7 +3,7 @@
    · Pages : réseau d'abord, cache en secours. Fichiers statiques : cache puis mise à jour en arrière-plan.
    · Les appels /api (POST) ne passent jamais par le cache : le programme hors ligne est conservé par la page elle-même.
    Changer VERSION à chaque mise à jour importante force le renouvellement du cache. */
-const VERSION = 'fapprog-v35';
+const VERSION = 'fapprog-v36';
 const SHELL = ['/', '/config.js', '/lib/programme.js', '/manifest.webmanifest',
   '/assets/logo-fap-symbole.png', '/assets/logo-fap-blanc.png',
   '/assets/app/icon-192.png', '/assets/app/icon-512.png', '/assets/app/apple-touch-icon.png', '/assets/app/favicon-32.png'];
