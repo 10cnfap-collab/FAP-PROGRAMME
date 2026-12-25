@@ -19,7 +19,7 @@ const { Redis } = require('@upstash/redis');
 const PROG = require('../lib/programme.js');
 
 const NS = process.env.DB_PREFIX || 'prog10';
-const K = { pdfMeta: `${NS}:pdf:meta`, pdfData: `${NS}:pdf:data`, congress: `${NS}:congress`, sessions: `${NS}:sessions`, persons: `${NS}:persons`, proposals: `${NS}:proposals`, regs: `${NS}:registrations`, mails: `${NS}:mails`, attnote: `${NS}:attnote`, comite: `${NS}:comite`, comimg: `${NS}:comimg`, attsent: `${NS}:attsent`, attpart: `${NS}:attpart`, coauth: `${NS}:coauth`, peval: `${NS}:peval`, imgs: `${NS}:imgs`, audit: `${NS}:audit`, seq: `${NS}:seq:` };
+const K = { logi: `${NS}:logi`, spons: `${NS}:sponsoring`, pdfMeta: `${NS}:pdf:meta`, pdfData: `${NS}:pdf:data`, congress: `${NS}:congress`, sessions: `${NS}:sessions`, persons: `${NS}:persons`, proposals: `${NS}:proposals`, regs: `${NS}:registrations`, mails: `${NS}:mails`, attnote: `${NS}:attnote`, comite: `${NS}:comite`, comimg: `${NS}:comimg`, attsent: `${NS}:attsent`, attpart: `${NS}:attpart`, coauth: `${NS}:coauth`, peval: `${NS}:peval`, imgs: `${NS}:imgs`, audit: `${NS}:audit`, seq: `${NS}:seq:` };
 class UserError extends Error {}
 const fail = m => { throw new UserError(m); };
 
@@ -197,6 +197,11 @@ async function imgDel(a, id) { if (/^img_[a-z0-9]{6,40}$/.test(String(id || ''))
 
 /* ---- Programme PDF généré par l'administration (stocké en morceaux base64, servi par GET /api?pdf=1) ---- */
 /* hgetall : selon le client Upstash (désérialisation automatique désactivée), le résultat est un objet ou une liste [champ, valeur, …]. */
+/* Nettoyage générique d'un objet saisi dans l'administration : textes bornés, profondeur et tailles limitées */
+function clipData(v, d) { if (d > 5) return null; if (v == null) return v === null ? null : undefined; if (typeof v === 'boolean') return v; if (typeof v === 'number') return isFinite(v) ? v : 0;
+  if (typeof v === 'string') return v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' ').slice(0, 4000);
+  if (Array.isArray(v)) return v.slice(0, 300).map(x => clipData(x, d + 1));
+  if (typeof v === 'object') { const o = {}; Object.keys(v).slice(0, 80).forEach(k => { if (/^[A-Za-z0-9_.-]{1,40}$/.test(k)) { const x = clipData(v[k], d + 1); if (x !== undefined) o[k] = x; } }); return o; } return undefined; }
 const hObj = h => { if (!h) return {}; if (Array.isArray(h)) { const o = {}; for (let i = 0; i + 1 < h.length; i += 2) o[String(h[i])] = h[i + 1]; return o; } return h; };
 async function pdfMeta() { const v = await db().get(K.pdfMeta); return v ? (typeof v === 'string' ? JSON.parse(v) : v) : null; }
 const PDF_MAX_CHUNKS = 40, PDF_MAX_CHUNK = 1000000;
@@ -316,6 +321,12 @@ const ADMIN = {
   comiteDelete: async (a, id) => { id = String(id || ''); await db().hdel(K.comite, id); await db().hdel(K.comimg, id); return true; },
   comiteSave: async (a, rec) => { const id = String(rec && rec.id || ''); const o = hObj(await db().hgetall(K.comite) || {}); if (!o[id]) fail('Fiche introuvable.'); const prev = JSON.parse(o[id]); const n = Object.assign(prev, { title: cstr(rec.title, 20), firstName: cstr(rec.firstName, 80), lastName: cstr(rec.lastName, 80), role: cstr(rec.role, 120), commission: cstr(rec.commission, 120), institution: cstr(rec.institution, 200), city: cstr(rec.city, 80), email: cstr(rec.email, 160).toLowerCase(), phone: cstr(rec.phone, 30), whatsapp: cstr(rec.whatsapp, 30), order: +rec.order || 0 }); await db().hset(K.comite, { [id]: JSON.stringify(n) }); return n; },
   /* Mention complémentaire par attestation (ex. encadreur, n° de poster) */
+  /* Logistique des intervenants (visa, billet/transfert, hôtel) et sponsoring : données privées, réservées à l'administration */
+  logiAll: async () => { const o = hObj(await db().hgetall(K.logi) || {}), r = {}; Object.keys(o).forEach(k => { const v = parse(o[k]); if (v) r[k] = v; }); return r; },
+  logiSet: async (a, pid, rec) => { pid = String(pid || ''); if (!/^[A-Za-z0-9_-]{1,40}$/.test(pid)) fail('Intervenant inconnu.'); if (!rec) { await db().hdel(K.logi, pid); return null; }
+    const v = clipData(rec, 0); v.at = new Date().toISOString(); v.by = a; const j = JSON.stringify(v); if (j.length > 20000) fail('Fiche logistique trop volumineuse.'); await db().hset(K.logi, { [pid]: j }); return v; },
+  sponGet: async () => parse(await db().get(K.spons)) || null,
+  sponSet: async (a, d) => { const v = clipData(d || {}, 0); v.at = new Date().toISOString(); v.by = a; const j = JSON.stringify(v); if (j.length > 400000) fail('Données de sponsoring trop volumineuses.'); await db().set(K.spons, j); return v; },
   attNotes: async () => hObj(await db().hgetall(K.attnote) || {}),
   attNoteSet: async (a, kind, id, text) => { if (!PROG.ATTEST[kind]) fail('Type d\'attestation inconnu.'); id = String(id || ''); if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) fail('Attestation inconnue.');
     const t = String(text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 300); if (t) await db().hset(K.attnote, { [kind + ':' + id]: t }); else await db().hdel(K.attnote, kind + ':' + id); return t; },
